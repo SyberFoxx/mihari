@@ -23,6 +23,20 @@ type PR struct {
 	Draft  bool
 }
 
+// AccountRepo is a repository that exists on the account, cloned here or not.
+type AccountRepo struct {
+	FullName    string
+	Name        string
+	Owner       string
+	Description string
+	Language    string
+	PushedAt    time.Time
+	Private     bool
+	Fork        bool
+	OpenPRs     int
+	Stars       int
+}
+
 // Info is everything the host knows about one repository.
 type Info struct {
 	Owner    string
@@ -87,6 +101,62 @@ func missingLocally(remote []Branch, local []string) []Branch {
 		}
 	}
 	return out
+}
+
+// Account lists every repository of an account. This is the view that shows
+// the work that is not on this disk at all.
+func Account(owner string, timeout time.Duration) ([]AccountRepo, error) {
+	runner := func() ([]byte, error) {
+		return exec.Command("gh", "repo", "list", owner, "--limit", "200",
+			"--json", "name,nameWithOwner,description,primaryLanguage,pushedAt,isPrivate,isFork,stargazerCount").Output()
+	}
+
+	out, err := withTimeout(timeout, runner)
+	if err != nil {
+		return nil, err
+	}
+	return parseAccount(out)
+}
+
+func parseAccount(data []byte) ([]AccountRepo, error) {
+	var raw []struct {
+		Name            string `json:"name"`
+		NameWithOwner   string `json:"nameWithOwner"`
+		Description     string `json:"description"`
+		PushedAt        string `json:"pushedAt"`
+		IsPrivate       bool   `json:"isPrivate"`
+		IsFork          bool   `json:"isFork"`
+		Stars           int    `json:"stargazerCount"`
+		PrimaryLanguage *struct {
+			Name string `json:"name"`
+		} `json:"primaryLanguage"`
+	}
+	if err := json.Unmarshal(data, &raw); err != nil {
+		return nil, err
+	}
+
+	out := make([]AccountRepo, 0, len(raw))
+	for _, item := range raw {
+		repo := AccountRepo{
+			FullName:    item.NameWithOwner,
+			Name:        item.Name,
+			Description: item.Description,
+			Private:     item.IsPrivate,
+			Fork:        item.IsFork,
+			Stars:       item.Stars,
+		}
+		if item.PrimaryLanguage != nil {
+			repo.Language = item.PrimaryLanguage.Name
+		}
+		if parts := strings.SplitN(item.NameWithOwner, "/", 2); len(parts) == 2 {
+			repo.Owner = parts[0]
+		}
+		if when, err := time.Parse(time.RFC3339, item.PushedAt); err == nil {
+			repo.PushedAt = when
+		}
+		out = append(out, repo)
+	}
+	return out, nil
 }
 
 func pullRequests(ownerRepo string, timeout time.Duration) ([]PR, error) {

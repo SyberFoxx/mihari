@@ -133,6 +133,17 @@ type State struct {
 	Stashes  []Stash
 
 	Err string
+
+	// Remote marks a repository that exists on the account and not on this
+	// disk. Everything local is empty for it and every git call is skipped.
+	Remote      bool
+	FullName    string
+	Description string
+	Language    string
+	PushedAt    time.Time
+	Private     bool
+	Fork        bool
+	Stars       int
 }
 
 // Collect reads the cheap facts about one repository: branch, dirty state,
@@ -314,6 +325,29 @@ func (s *State) loadStashes() {
 		stashes = append(stashes, Stash{Ref: f[0], When: f[1], Subject: f[2]})
 	}
 	s.Stashes = stashes
+}
+
+// Fetch updates the remote-tracking refs. It is the only call in this package
+// that writes to .git, which is why it only ever runs behind an explicit flag.
+func Fetch(repoPath string, timeout time.Duration) error {
+	_, err := run(repoPath, timeout, "fetch", "--prune", "--quiet", "origin")
+	return err
+}
+
+// BranchDiff summarises what a branch carries that the trunk does not.
+func BranchDiff(repoPath, base, branch string) string {
+	if base == "" || branch == "" || base == branch {
+		return ""
+	}
+	out, err := run(repoPath, 20*time.Second, "log", "--no-color", "--oneline", "--stat",
+		"--no-merges", base+".."+branch)
+	if err != nil {
+		return "cannot compare with " + base + ": " + shortErr(err)
+	}
+	if len(strings.TrimSpace(string(out))) == 0 {
+		return branch + " has nothing that " + base + " does not already have"
+	}
+	return clipDiff(string(out))
 }
 
 // RemoteBranches lists the branches that exist on origin.

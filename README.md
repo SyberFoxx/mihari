@@ -53,7 +53,7 @@ It reports. The surgery stays in `lazygit`, `gita` or plain `git`.
 | `1`–`6` | Summary · Changes · History · Branches · Readme · Timeline |
 | `tab` / `shift+tab` | cycle tabs |
 | `[` / `]` | jump between the two tab groups |
-| `J` `K` | previous / next file, or previous / next commit in History |
+| `J` `K` | previous / next file, commit in History, or branch in Branches |
 | `ctrl+d` / `ctrl+u` | scroll the diff or the readme |
 | `/` | filter repositories (fuzzy, ranked) |
 | `ctrl+k` | command palette |
@@ -106,7 +106,8 @@ mihari --once             # plain table, no TUI
 mihari --json             # the same snapshot as JSON
 mihari --json --full      # ...with branches, stashes and per-file counts
 mihari --roots /mnt/x     # scan another directory
-mihari --github           # ask gh for the last CI run of each repository
+mihari --github           # add the host view: open PRs, remote-only branches, and every repo of the account
+mihari --fetch            # update remote-tracking refs first, so ahead/behind is real
 mihari --serve 23234      # serve the panel over SSH on 127.0.0.1:23234
 mihari --log ~/.cache/mihari.log
 mihari --completions fish > ~/.config/fish/completions/mihari.fish
@@ -117,8 +118,14 @@ mihari --no-cache                 # ignore the history cache and read everything
 
 With `github` enabled, the Branches tab also shows what exists on the host:
 the branches that never came down to this machine and every open pull request.
-It does not fetch — it compares, so your `.git` is never touched, and it has an
-eight second ceiling per repository. An unreachable host, a missing `gh` or a
+With `github` enabled the list also carries the repositories that exist on the
+account and were never cloned here, each with its own card: language, last
+push, stars and a link. `o` opens it, `y` copies the link, and `d` refuses
+because there is nothing local to hand to lazygit.
+
+It does not fetch on its own — it compares, so your `.git` is never touched,
+and it has an eight second ceiling per repository. `--fetch` is the explicit
+exception. An unreachable host, a missing `gh` or a
 repository without `origin` is reported in the pane instead of hidden.
 
 `--serve` uses its own host key at `~/.config/mihari/ssh_host_ed25519` and binds

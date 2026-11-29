@@ -68,6 +68,12 @@ type detailMsg struct {
 	tasks tasks.List
 }
 
+type branchMsg struct {
+	idx    int
+	branch string
+	body   string
+}
+
 type hubMsg struct {
 	idx  int
 	info hub.Info
@@ -128,6 +134,9 @@ type Model struct {
 	hubInfo    hub.Info
 	hubFor     string
 	hubLoading bool
+	branchSel  int
+	branchBody string
+	branchFor  string
 	commitSel  int
 	commitFor  string
 	commitBody string
@@ -263,7 +272,7 @@ func (m *Model) sortStates() {
 }
 
 func (m Model) loadDetails(idx int) tea.Cmd {
-	if idx < 0 || idx >= len(m.states) {
+	if idx < 0 || idx >= len(m.states) || m.states[idx].Remote {
 		return nil
 	}
 	st := copyState(m.states[idx])
@@ -280,7 +289,7 @@ func (m Model) loadDiff(idx int) tea.Cmd {
 		return nil
 	}
 	st := m.states[idx]
-	if len(st.Files) == 0 {
+	if st.Remote || len(st.Files) == 0 {
 		return nil
 	}
 	pos := clamp(m.fileSel, 0, len(st.Files)-1)
@@ -292,7 +301,7 @@ func (m Model) loadDiff(idx int) tea.Cmd {
 }
 
 func (m Model) loadReadme(idx int) tea.Cmd {
-	if idx < 0 || idx >= len(m.states) {
+	if idx < 0 || idx >= len(m.states) || m.states[idx].Remote {
 		return nil
 	}
 	st := m.states[idx]
@@ -386,6 +395,12 @@ func (m Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 				m.commitSel = 0
 				return m, m.loadCommit(m.sel)
 			}
+		}
+		return m, nil
+
+	case branchMsg:
+		if msg.idx == m.sel {
+			m.branchFor, m.branchBody = msg.branch, msg.body
 		}
 		return m, nil
 
@@ -518,6 +533,10 @@ func (m Model) handleKey(key tea.KeyMsg) (tea.Model, tea.Cmd) {
 			m.diffOffset = 0
 			return m, m.loadDiff(m.sel)
 		}
+		if m.tab == tabBranches && len(m.states) > 0 && m.branchSel < len(m.states[m.sel].Branches)-1 {
+			m.branchSel++
+			return m, m.loadBranchDiff(m.sel)
+		}
 		if m.tab == tabHistory && len(m.states) > 0 && m.commitSel < len(m.states[m.sel].Recent)-1 {
 			m.commitSel++
 			m.diffOffset = 0
@@ -529,6 +548,10 @@ func (m Model) handleKey(key tea.KeyMsg) (tea.Model, tea.Cmd) {
 			m.fileSel--
 			m.diffOffset = 0
 			return m, m.loadDiff(m.sel)
+		}
+		if m.tab == tabBranches && m.branchSel > 0 {
+			m.branchSel--
+			return m, m.loadBranchDiff(m.sel)
 		}
 		if m.tab == tabHistory && m.commitSel > 0 {
 			m.commitSel--
@@ -748,6 +771,9 @@ func (m Model) selectRepo(idx int) (tea.Model, tea.Cmd) {
 	m.hubInfo = hub.Info{}
 	m.hubFor = ""
 	m.hubLoading = false
+	m.branchSel = 0
+	m.branchBody = ""
+	m.branchFor = ""
 	return m, tea.Batch(m.loadDetails(idx), m.loadDiff(idx), m.loadReadme(idx))
 }
 
@@ -760,9 +786,9 @@ func (m Model) setTab(tab tabID) (tea.Model, tea.Cmd) {
 		return m, m.loadDiff(m.sel)
 	case tabBranches:
 		if len(m.states) > 0 && len(m.states[m.sel].Branches) == 0 {
-			return m, tea.Batch(m.loadDetails(m.sel), m.loadHub(m.sel))
+			return m, tea.Batch(m.loadDetails(m.sel), m.loadHub(m.sel), m.loadBranchDiff(m.sel))
 		}
-		return m, m.loadHub(m.sel)
+		return m, tea.Batch(m.loadHub(m.sel), m.loadBranchDiff(m.sel))
 	case tabReadme:
 		return m, m.loadReadme(m.sel)
 	case tabHistory:
@@ -777,6 +803,9 @@ func (m Model) toggleGithub() (tea.Model, tea.Cmd) {
 	m.hubInfo = hub.Info{}
 	m.hubFor = ""
 	m.hubLoading = false
+	m.branchSel = 0
+	m.branchBody = ""
+	m.branchFor = ""
 
 	if m.onGithub != nil {
 		m.onGithub(m.github)
@@ -793,10 +822,42 @@ func (m Model) toggleGithub() (tea.Model, tea.Cmd) {
 	return m.toastCmd("github on · asking the host", false)
 }
 
+// branchAt is the branch the Branches tab points at.
+func (m Model) branchAt() (gitx.Branch, bool) {
+	if len(m.states) == 0 {
+		return gitx.Branch{}, false
+	}
+	st := m.states[m.sel]
+	if len(st.Branches) == 0 {
+		return gitx.Branch{}, false
+	}
+	return st.Branches[clamp(m.branchSel, 0, len(st.Branches)-1)], true
+}
+
+// loadBranchDiff reads what a branch carries that the trunk does not.
+func (m Model) loadBranchDiff(idx int) tea.Cmd {
+	if idx < 0 || idx >= len(m.states) || m.states[idx].Remote {
+		return nil
+	}
+	branch, ok := m.branchAt()
+	if !ok || branch.Name == "" {
+		return nil
+	}
+	if m.branchFor == branch.Name {
+		return nil
+	}
+
+	st := m.states[idx]
+	base, repoPath := st.Base, st.Path
+	return func() tea.Msg {
+		return branchMsg{idx: idx, branch: branch.Name, body: gitx.BranchDiff(repoPath, base, branch.Name)}
+	}
+}
+
 // loadHub asks the host what exists beyond this disk. It is opt-in: without
 // --github or "github": true, the panel never touches the network.
 func (m Model) loadHub(idx int) tea.Cmd {
-	if !m.github || idx < 0 || idx >= len(m.states) {
+	if !m.github || idx < 0 || idx >= len(m.states) || m.states[idx].Remote {
 		return nil
 	}
 	st := m.states[idx]
@@ -829,7 +890,7 @@ func (m Model) commitHash() string {
 
 // loadCommit reads the patch of one commit.
 func (m Model) loadCommit(idx int) tea.Cmd {
-	if idx < 0 || idx >= len(m.states) {
+	if idx < 0 || idx >= len(m.states) || m.states[idx].Remote {
 		return nil
 	}
 	hash := m.commitHash()
@@ -891,6 +952,10 @@ func (m Model) yank() (tea.Model, tea.Cmd) {
 	st := m.states[m.sel]
 
 	var payload, label string
+	if st.Remote {
+		payload, label = "https://github.com/"+st.FullName, "repository link"
+		return m.copyPayload(payload, label)
+	}
 	switch m.tab {
 	case tabChanges:
 		if len(st.Files) > 0 {
@@ -913,6 +978,10 @@ func (m Model) yank() (tea.Model, tea.Cmd) {
 		label = "repository path"
 	}
 
+	return m.copyPayload(payload, label)
+}
+
+func (m Model) copyPayload(payload, label string) (tea.Model, tea.Cmd) {
 	if payload == "" {
 		return m.toastCmd("nothing to copy here", true)
 	}
@@ -927,6 +996,9 @@ func (m Model) yank() (tea.Model, tea.Cmd) {
 func (m Model) openLazygit() (tea.Model, tea.Cmd) {
 	if len(m.states) == 0 {
 		return m, nil
+	}
+	if m.states[m.sel].Remote {
+		return m.toastCmd("not cloned here · press o to open it on github", true)
 	}
 
 	if _, err := exec.LookPath("lazygit"); err != nil {
@@ -944,6 +1016,9 @@ func (m Model) openRepo() (tea.Model, tea.Cmd) {
 	}
 	st := m.states[m.sel]
 	target := st.Path
+	if st.Remote {
+		target = "https://github.com/" + st.FullName
+	}
 	if m.tab == tabHistory {
 		if url := gitx.CommitURL(st.Path, m.commitHash()); url != "" {
 			target = url

@@ -479,6 +479,10 @@ func (m Model) summaryLines(st gitx.State, inner, avail int) []string {
 		now = time.Now()
 	}
 
+	if st.Remote {
+		return m.remoteCard(st, now)
+	}
+
 	branch := st.Branch
 	if st.Detached {
 		branch = "detached HEAD"
@@ -557,6 +561,35 @@ func (m Model) summaryLines(st gitx.State, inner, avail int) []string {
 
 	if st.Err != "" {
 		lines = append(lines, "", " "+stBad.Render(st.Err))
+	}
+	return lines
+}
+
+// remoteCard describes a repository that only exists on the account.
+func (m Model) remoteCard(st gitx.State, now time.Time) []string {
+	visibility := "public"
+	if st.Private {
+		visibility = "private"
+	}
+	if st.Fork {
+		visibility += " · fork"
+	}
+
+	description := st.Description
+	if description == "" {
+		description = "no description"
+	}
+
+	lines := []string{
+		" " + stAccent.Render(st.FullName) + stDim.Render("  ·  "+visibility),
+		kv(iFile+"language", orDash(st.Language)),
+		kv(iClock+"pushed", fmt.Sprintf("%s ago", ago(st.PushedAt, now))),
+		kv(iUpstream+"stars", fmt.Sprintf("%d", st.Stars)),
+		"",
+		" " + stText.Render(description),
+		"",
+		" " + stWarn.Render("not cloned on this machine"),
+		" " + stDim.Render("o opens it on github · y copies the link"),
 	}
 	return lines
 }
@@ -754,12 +787,16 @@ func (m Model) branchesLines(st gitx.State) []string {
 	}
 
 	lines := []string{stDim.Render(" " + fitPlain("", 2) + fitPlain("branch", 26) + fitPlain("upstream", 18) + fitPlain("when", 6) + "subject")}
-	for _, b := range st.Branches {
+	for i, b := range st.Branches {
 		mark := " "
 		style := stText
 		if b.Current {
 			mark = "*"
 			style = stAccent
+		}
+		if i == m.branchSel && !st.Remote {
+			lines = append(lines, stSel.Render(fitPlain("▸"+fitPlain(b.Name, 26)+fitPlain(orDash(b.Upstream), 18)+fitPlain(ago(b.When, now), 6)+b.Subject, 72)))
+			continue
 		}
 		lines = append(lines, " "+stAccent.Render(mark)+style.Render(fitPlain(b.Name, 26))+stDim.Render(fitPlain(orDash(b.Upstream), 18)+fitPlain(ago(b.When, now), 6))+stDim.Render(b.Subject))
 	}
@@ -806,6 +843,14 @@ func (m Model) branchesLines(st gitx.State) []string {
 				lines = append(lines, " "+stAccent.Render(fmt.Sprintf("#%-5d", pr.Number))+
 					stText.Render(truncatePlain(pr.Title, 44))+stDim.Render("  "+pr.Head)+mark)
 			}
+		}
+	}
+
+	if m.branchBody != "" {
+		lines = append(lines, "", " "+stDim.Render(fmt.Sprintf("what %s carries that %s does not",
+			m.branchFor, orDash(st.Base))))
+		for _, raw := range strings.Split(m.branchBody, "\n") {
+			lines = append(lines, " "+diffLine(raw))
 		}
 	}
 

@@ -55,6 +55,7 @@ func main() {
 	dumpTheme := flag.Bool("dump-theme", false, "print the active palette as JSON, ready to extend")
 	noCache := flag.Bool("no-cache", false, "ignore the history cache and read everything again")
 	full := flag.Bool("full", false, "with --json, also export branches, stashes and per-file counts")
+	fetch := flag.Bool("fetch", false, "run git fetch before reading, so ahead/behind is the real remote state")
 	flag.Parse()
 
 	if *completions != "" {
@@ -133,6 +134,7 @@ func main() {
 		Ignore: cfg.Ignore,
 		GitHub: cfg.GitHub,
 		Full:   *full,
+		Fetch:  *fetch,
 		Cache:  history,
 	}
 
