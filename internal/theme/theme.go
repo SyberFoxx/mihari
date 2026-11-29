@@ -44,10 +44,31 @@ var Builtin = []Theme{
 	},
 }
 
+// palettes is the registry: the built-ins plus anything the config adds.
+var palettes = append([]Theme(nil), Builtin...)
+
+// Register adds or replaces a palette by name, so a config file can bring its
+// own without touching the binary.
+func Register(t Theme) {
+	for i, p := range palettes {
+		if p.Name == t.Name {
+			palettes[i] = t
+			return
+		}
+	}
+	palettes = append(palettes, t)
+}
+
+// All returns every registered palette in cycle order.
+func All() []Theme { return palettes }
+
+// Reset restores the built-in registry. Tests use it.
+func Reset() { palettes = append([]Theme(nil), Builtin...) }
+
 // Names returns the palette names in cycle order.
 func Names() []string {
-	out := make([]string, len(Builtin))
-	for i, t := range Builtin {
+	out := make([]string, len(palettes))
+	for i, t := range palettes {
 		out[i] = t.Name
 	}
 	return out
@@ -55,20 +76,30 @@ func Names() []string {
 
 // ByName returns the named palette, falling back to the first one.
 func ByName(name string) Theme {
-	for _, t := range Builtin {
+	for _, t := range palettes {
 		if t.Name == name {
 			return t
 		}
 	}
-	return Builtin[0]
+	return palettes[0]
+}
+
+// Exists reports whether a palette name is registered.
+func Exists(name string) bool {
+	for _, t := range palettes {
+		if t.Name == name {
+			return true
+		}
+	}
+	return false
 }
 
 // Next returns the palette after name, wrapping around.
 func Next(name string) Theme {
-	for i, t := range Builtin {
+	for i, t := range palettes {
 		if t.Name == name {
-			return Builtin[(i+1)%len(Builtin)]
+			return palettes[(i+1)%len(palettes)]
 		}
 	}
-	return Builtin[0]
+	return palettes[0]
 }

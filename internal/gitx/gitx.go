@@ -95,6 +95,10 @@ type State struct {
 	Untracked int
 	Conflicts int
 
+	Tag      string
+	TagAhead int
+	CI       string
+
 	Recent     []Commit
 	Last       Commit
 	NoCommits  bool
@@ -152,6 +156,18 @@ func Collect(path, name, group string, now time.Time) State {
 		st.NoCommits = true
 	} else if st.Err == "" {
 		st.Err = shortErr(logErr)
+	}
+
+	// The nearest tag and how far HEAD has moved past it.
+	if tagOut, tagErr := run(path, 8*time.Second, "describe", "--tags", "--abbrev=0"); tagErr == nil {
+		st.Tag = strings.TrimSpace(string(tagOut))
+		if st.Tag != "" {
+			if countOut, countErr := run(path, 8*time.Second, "rev-list", "--count", st.Tag+"..HEAD"); countErr == nil {
+				if ahead, perr := strconv.Atoi(strings.TrimSpace(string(countOut))); perr == nil {
+					st.TagAhead = ahead
+				}
+			}
+		}
 	}
 
 	if actOut, actErr := run(path, 15*time.Second, "log",
@@ -525,4 +541,34 @@ func firstLine(s string) string {
 		return strings.TrimSpace(s[:i])
 	}
 	return strings.TrimSpace(s)
+}
+
+// Remote returns owner/repo for the origin remote, empty when there is none.
+func Remote(repoPath string) string {
+	out, err := run(repoPath, 5*time.Second, "remote", "get-url", "origin")
+	if err != nil {
+		return ""
+	}
+	url := strings.TrimSpace(string(out))
+	url = strings.TrimSuffix(url, ".git")
+
+	if i := strings.LastIndex(url, ":"); i >= 0 && strings.HasPrefix(url, "git@") {
+		url = url[i+1:]
+	}
+	if i := strings.Index(url, "://"); i >= 0 {
+		rest := url[i+3:]
+		if j := strings.Index(rest, "/"); j >= 0 {
+			url = rest[j+1:]
+		}
+	} else if strings.HasPrefix(url, "git@") {
+		if j := strings.Index(url, ":"); j >= 0 {
+			url = url[j+1:]
+		}
+	}
+
+	parts := strings.Split(url, "/")
+	if len(parts) < 2 {
+		return ""
+	}
+	return parts[len(parts)-2] + "/" + parts[len(parts)-1]
 }

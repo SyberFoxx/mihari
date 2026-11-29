@@ -41,6 +41,16 @@ const (
 	modePalette
 )
 
+// Sorting orders the list under the left pane.
+const (
+	sortName = iota
+	sortActivity
+	sortChanged
+	sortGroup
+)
+
+var sortNames = []string{"name", "activity", "changed", "group"}
+
 type loadedMsg struct {
 	states   []gitx.State
 	warnings []string
@@ -64,6 +74,8 @@ type readmeMsg struct {
 }
 
 type toastExpiredMsg struct{}
+
+type refreshTickMsg struct{}
 
 // Model is the Bubble Tea model of the panel.
 type Model struct {
@@ -91,6 +103,10 @@ type Model struct {
 	help      bool
 	fetchedAt time.Time
 
+	github   bool
+	sortMode int
+	auto     bool
+
 	mode     mode
 	query    string
 	palQuery string
@@ -105,11 +121,12 @@ type Model struct {
 }
 
 // New builds the model from the configured roots.
-func New(roots, ignore []string, cfgPath string, onTheme func(string)) Model {
+func New(roots, ignore []string, cfgPath string, github bool, onTheme func(string)) Model {
 	return Model{
 		roots:   roots,
 		ignore:  ignore,
 		cfgPath: cfgPath,
+		github:  github,
 		tab:     tabSummary,
 		loading: true,
 		spinner: spinner.New(spinner.WithSpinner(spinner.Dot)),
@@ -121,12 +138,64 @@ func New(roots, ignore []string, cfgPath string, onTheme func(string)) Model {
 func (m Model) Init() tea.Cmd { return tea.Batch(m.fetch(), m.spinner.Tick) }
 
 func (m Model) fetch() tea.Cmd {
-	roots := append([]string(nil), m.roots...)
-	ignore := append([]string(nil), m.ignore...)
+	opts := scan.Options{
+		Roots:  append([]string(nil), m.roots...),
+		Ignore: append([]string(nil), m.ignore...),
+		GitHub: m.github,
+	}
 	return func() tea.Msg {
 		now := time.Now()
-		states, warnings := scan.All(roots, ignore, now)
+		states, warnings := scan.All(opts, now)
 		return loadedMsg{states: states, warnings: warnings, at: now}
+	}
+}
+
+// autoTick schedules the next automatic rescan.
+func (m Model) autoTick() tea.Cmd {
+	if !m.auto {
+		return nil
+	}
+	return tea.Tick(5*time.Second, func(time.Time) tea.Msg { return refreshTickMsg{} })
+}
+
+// sortStates orders the list. The selection follows the repository, not the
+// index, so a resort never moves you to a different one.
+func (m *Model) sortStates() {
+	keep := ""
+	if len(m.states) > 0 && m.sel >= 0 && m.sel < len(m.states) {
+		keep = m.states[m.sel].Path
+	}
+
+	switch m.sortMode {
+	case sortActivity:
+		sort.SliceStable(m.states, func(i, j int) bool {
+			return m.states[i].Last.When.After(m.states[j].Last.When)
+		})
+	case sortChanged:
+		sort.SliceStable(m.states, func(i, j int) bool {
+			if m.states[i].Dirty != m.states[j].Dirty {
+				return m.states[i].Dirty > m.states[j].Dirty
+			}
+			return m.states[i].Name < m.states[j].Name
+		})
+	case sortGroup:
+		sort.SliceStable(m.states, func(i, j int) bool {
+			if m.states[i].Group != m.states[j].Group {
+				return m.states[i].Group < m.states[j].Group
+			}
+			return m.states[i].Name < m.states[j].Name
+		})
+	default:
+		sort.SliceStable(m.states, func(i, j int) bool {
+			return strings.ToLower(m.states[i].Name) < strings.ToLower(m.states[j].Name)
+		})
+	}
+
+	for i, st := range m.states {
+		if st.Path == keep {
+			m.sel = i
+			return
+		}
 	}
 }
 
@@ -202,16 +271,23 @@ func (m Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		m.toast = ""
 		return m, nil
 
+	case refreshTickMsg:
+		if !m.auto {
+			return m, nil
+		}
+		return m, tea.Batch(m.fetch(), m.autoTick())
+
 	case loadedMsg:
 		m.states = msg.states
 		m.warnings = msg.warnings
 		m.fetchedAt = msg.at
 		m.loading = false
-		visible := m.visible()
-		if len(visible) > 0 {
+		m.sortStates()
+		if m.sel >= len(m.states) {
+			m.sel = 0
+		}
+		if visible := m.visible(); len(visible) > 0 && !m.matches(m.sel) {
 			m.sel = visible[0]
-		} else {
-			m.sel = clamp(m.sel, 0, max(0, len(m.states)-1))
 		}
 		m.fileSel, m.diffOffset, m.diffBody, m.diffFor = 0, 0, "", ""
 		m.readmeText, m.readmeFor, m.readmeOffset = "", "", 0
@@ -219,9 +295,9 @@ func (m Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 			return m, nil
 		}
 		if m.tab == tabReadme {
-			return m, tea.Batch(m.loadDetails(m.sel), m.loadReadme(m.sel))
+			return m, tea.Batch(m.loadDetails(m.sel), m.loadReadme(m.sel), m.autoTick())
 		}
-		return m, tea.Batch(m.loadDetails(m.sel), m.loadDiff(m.sel))
+		return m, tea.Batch(m.loadDetails(m.sel), m.loadDiff(m.sel), m.autoTick())
 
 	case detailMsg:
 		if msg.idx >= 0 && msg.idx < len(m.states) {
@@ -304,6 +380,18 @@ func (m Model) handleKey(key tea.KeyMsg) (tea.Model, tea.Cmd) {
 	case "r":
 		m.loading = true
 		return m, tea.Batch(m.fetch(), m.spinner.Tick)
+
+	case "w":
+		m.auto = !m.auto
+		if m.auto {
+			return m.toastCmd("auto refresh every 5s", false)
+		}
+		return m.toastCmd("auto refresh off", false)
+
+	case "S":
+		m.sortMode = (m.sortMode + 1) % len(sortNames)
+		m.sortStates()
+		return m.toastCmd("sort · "+sortNames[m.sortMode], false)
 
 	case "up", "k", "left", "h":
 		return m.moveRepo(-1)

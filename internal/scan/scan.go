@@ -2,6 +2,8 @@
 package scan
 
 import (
+	"encoding/json"
+	"os/exec"
 	"sync"
 	"time"
 
@@ -12,9 +14,16 @@ import (
 // workers bounds how many git processes run at once.
 const workers = 8
 
-// All finds every repository under roots and collects its state.
-func All(roots, ignore []string, now time.Time) ([]gitx.State, []string) {
-	repos, warnings := discover.Find(roots, ignore)
+// Options is everything a scan needs.
+type Options struct {
+	Roots  []string
+	Ignore []string
+	GitHub bool
+}
+
+// All finds every repository under the configured roots and collects its state.
+func All(opts Options, now time.Time) ([]gitx.State, []string) {
+	repos, warnings := discover.Find(opts.Roots, opts.Ignore)
 	states := make([]gitx.State, len(repos))
 
 	sem := make(chan struct{}, workers)
@@ -25,10 +34,50 @@ func All(roots, ignore []string, now time.Time) ([]gitx.State, []string) {
 			defer wg.Done()
 			sem <- struct{}{}
 			defer func() { <-sem }()
-			states[i] = gitx.Collect(repo.Path, repo.Name, repo.Group, now)
+
+			state := gitx.Collect(repo.Path, repo.Name, repo.Group, now)
+			if opts.GitHub {
+				state.CI = lastCI(repo.Path, state.Branch)
+			}
+			states[i] = state
 		}(i, repo)
 	}
 	wg.Wait()
 
 	return states, warnings
+}
+
+// lastCI asks gh for the conclusion of the newest run on this branch. Every
+// failure is silent: a missing gh or no network must not break the panel.
+func lastCI(repoPath, branch string) string {
+	if branch == "" {
+		return ""
+	}
+	remote := gitx.Remote(repoPath)
+	if remote == "" {
+		return ""
+	}
+
+	type run struct {
+		Status     string `json:"status"`
+		Conclusion string `json:"conclusion"`
+	}
+
+	out, err := exec.Command("gh", "run", "list", "-R", remote, "-b", branch,
+		"-L", "1", "--json", "status,conclusion").Output()
+	if err != nil {
+		return ""
+	}
+
+	var runs []run
+	if err := json.Unmarshal(out, &runs); err != nil || len(runs) == 0 {
+		return ""
+	}
+	if runs[0].Status != "completed" {
+		return "running"
+	}
+	if runs[0].Conclusion == "" {
+		return ""
+	}
+	return runs[0].Conclusion
 }

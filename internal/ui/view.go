@@ -76,17 +76,19 @@ var (
 	iFile     string
 	iUpstream string
 	iClock    string
+	iTag      string
 )
 
 // SetIcons turns Nerd Font glyphs on or off. Off is always safe.
 func SetIcons(on bool) {
 	if !on {
-		iFile, iUpstream, iClock = "", "", ""
+		iFile, iUpstream, iClock, iTag = "", "", "", ""
 		return
 	}
 	iFile = "\uf016 "
 	iUpstream = "\uf0e2 "
 	iClock = "\uf017 "
+	iTag = "\uf02b "
 }
 
 func init() {
@@ -248,6 +250,9 @@ func newRow(st gitx.State, width int) row {
 	if st.Dirty > 0 {
 		dirty = fmt.Sprintf("%d●", st.Dirty)
 	}
+	if st.Conflicts > 0 {
+		dirty = fmt.Sprintf("%d!", st.Dirty)
+	}
 
 	// 12 name + 1 + 7 branch + 1 + 5 sync + 1 + 3 dirty + 1 = 31
 	return row{
@@ -389,6 +394,7 @@ func (m Model) summaryLines(st gitx.State, inner, avail int) []string {
 		" " + stAccent.Render(branch) + stDim.Render("  ·  "+sync),
 		kv(iFile+"path", st.Path),
 		kv(iUpstream+"upstream", orDash(st.Upstream)),
+		kv(iTag+"tag", tagLine(st)),
 		kv(iClock+"last", last),
 		"",
 	}
@@ -449,6 +455,17 @@ func (m Model) changeBar(st gitx.State, width int) string {
 		{st.Untracked, stDim},
 		{st.Conflicts, stBad.Bold(true)},
 	}, width)
+}
+
+// tagLine describes the nearest release and how far HEAD moved past it.
+func tagLine(st gitx.State) string {
+	if st.Tag == "" {
+		return "no tags"
+	}
+	if st.TagAhead == 0 {
+		return st.Tag + " · at the tag"
+	}
+	return fmt.Sprintf("%s · %d commits since", st.Tag, st.TagAhead)
 }
 
 func sumDaily(daily map[string]int) int {
@@ -605,7 +622,7 @@ func diffLine(line string) string {
 }
 
 func (m Model) footer() string {
-	keys := "↑↓ repo · 1-5 tabs · J/K file · ctrl+d/u scroll · / filter · ctrl+k commands · y copy · t theme · q quit"
+	keys := "↑↓ repo · 1-5 tabs · J/K file · / filter · ctrl+k commands · S sort · w auto · t theme · q quit"
 	switch m.mode {
 	case modeFilter:
 		keys = "/ " + m.query + "▏  enter keeps · esc clears"

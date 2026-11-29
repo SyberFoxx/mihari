@@ -3,16 +3,22 @@ package config
 
 import (
 	"encoding/json"
+	"fmt"
 	"os"
 	"path/filepath"
+	"strings"
+
+	"github.com/SyberFoxx/mihari/internal/theme"
 )
 
 // Config is the on-disk configuration.
 type Config struct {
-	Roots  []string `json:"roots"`
-	Ignore []string `json:"ignore"`
-	Theme  string   `json:"theme"`
-	Icons  string   `json:"icons"`
+	Roots  []string      `json:"roots"`
+	Ignore []string      `json:"ignore"`
+	Theme  string        `json:"theme"`
+	Icons  string        `json:"icons"`
+	GitHub bool          `json:"github"`
+	Themes []theme.Theme `json:"themes,omitempty"`
 }
 
 // Defaults is what a fresh install uses: the home directory, skipping the
@@ -99,4 +105,39 @@ func Save(cfg Config) error {
 		return err
 	}
 	return os.WriteFile(path, append(out, '\n'), 0o644)
+}
+
+// Problems lists the settings that would silently fall back if used as-is.
+func (c Config) Problems() []string {
+	var out []string
+	if !theme.Exists(c.Theme) {
+		out = append(out, fmt.Sprintf("theme %q is not registered; using %q", c.Theme, theme.Names()[0]))
+	}
+	switch strings.ToLower(strings.TrimSpace(c.Icons)) {
+	case "", "auto", "on", "off", "true", "false", "yes", "no":
+	default:
+		out = append(out, fmt.Sprintf("icons %q is not on/off/auto; using auto", c.Icons))
+	}
+	for _, root := range c.Roots {
+		if info, err := os.Stat(expandHome(root)); err != nil {
+			out = append(out, fmt.Sprintf("root %q: %v", root, err))
+		} else if !info.IsDir() {
+			out = append(out, fmt.Sprintf("root %q is not a directory", root))
+		}
+	}
+	return out
+}
+
+func expandHome(path string) string {
+	if !strings.HasPrefix(path, "~") {
+		return path
+	}
+	home, err := os.UserHomeDir()
+	if err != nil {
+		return path
+	}
+	if path == "~" {
+		return home
+	}
+	return filepath.Join(home, strings.TrimPrefix(path, "~/"))
 }
