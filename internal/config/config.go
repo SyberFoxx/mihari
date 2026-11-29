@@ -1,4 +1,4 @@
-// Package config holds the discovered roots and the names to skip.
+// Package config holds the discovered roots, the names to skip and the look.
 package config
 
 import (
@@ -11,9 +11,11 @@ import (
 type Config struct {
 	Roots  []string `json:"roots"`
 	Ignore []string `json:"ignore"`
+	Theme  string   `json:"theme"`
+	Icons  string   `json:"icons"`
 }
 
-// Defaults is what a fresh install scans: the home directory, skipping the
+// Defaults is what a fresh install uses: the home directory, skipping the
 // directories that hold caches and vendored sources.
 func Defaults() Config {
 	home, _ := os.UserHomeDir()
@@ -24,6 +26,8 @@ func Defaults() Config {
 			"snap", ".venv", "venv", "target", "dist", ".Trash", ".stversions",
 			".git", "vendor", ".gradle", ".m2",
 		},
+		Theme: "starlight",
+		Icons: "auto",
 	}
 }
 
@@ -49,11 +53,7 @@ func Load() (Config, string, error) {
 			return Defaults(), path, readErr
 		}
 		def := Defaults()
-		if mkErr := os.MkdirAll(filepath.Dir(path), 0o755); mkErr == nil {
-			if out, mErr := json.MarshalIndent(def, "", "  "); mErr == nil {
-				_ = os.WriteFile(path, append(out, '\n'), 0o644)
-			}
-		}
+		_ = Save(def)
 		return def, path, nil
 	}
 
@@ -61,11 +61,42 @@ func Load() (Config, string, error) {
 	if err := json.Unmarshal(data, &cfg); err != nil {
 		return Defaults(), path, err
 	}
+	def := Defaults()
+	filled := false
 	if len(cfg.Roots) == 0 {
-		cfg.Roots = Defaults().Roots
+		cfg.Roots = def.Roots
+		filled = true
 	}
 	if len(cfg.Ignore) == 0 {
-		cfg.Ignore = Defaults().Ignore
+		cfg.Ignore = def.Ignore
+		filled = true
+	}
+	if cfg.Theme == "" {
+		cfg.Theme = def.Theme
+		filled = true
+	}
+	if cfg.Icons == "" {
+		cfg.Icons = def.Icons
+		filled = true
+	}
+	if filled {
+		_ = Save(cfg)
 	}
 	return cfg, path, nil
+}
+
+// Save writes the config back, keeping the file readable.
+func Save(cfg Config) error {
+	path, err := Path()
+	if err != nil {
+		return err
+	}
+	if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil {
+		return err
+	}
+	out, err := json.MarshalIndent(cfg, "", "  ")
+	if err != nil {
+		return err
+	}
+	return os.WriteFile(path, append(out, '\n'), 0o644)
 }

@@ -9,6 +9,7 @@ import (
 
 	"github.com/SyberFoxx/repos/internal/gitx"
 	"github.com/SyberFoxx/repos/internal/scan"
+	"github.com/SyberFoxx/repos/internal/theme"
 )
 
 type tabID int
@@ -60,16 +61,19 @@ type Model struct {
 	loading   bool
 	help      bool
 	fetchedAt time.Time
+
+	onTheme func(string)
 }
 
 // New builds the model from the configured roots.
-func New(roots, ignore []string, cfgPath string) Model {
+func New(roots, ignore []string, cfgPath string, onTheme func(string)) Model {
 	return Model{
 		roots:   roots,
 		ignore:  ignore,
 		cfgPath: cfgPath,
 		tab:     tabSummary,
 		loading: true,
+		onTheme: onTheme,
 	}
 }
 
@@ -172,6 +176,14 @@ func (m Model) handleKey(key tea.KeyMsg) (tea.Model, tea.Cmd) {
 		m.loading = true
 		return m, m.fetch()
 
+	case "t":
+		next := theme.Next(Current.Name)
+		setTheme(next)
+		if m.onTheme != nil {
+			m.onTheme(next.Name)
+		}
+		return m, nil
+
 	case "up", "k", "left", "h":
 		if m.sel > 0 {
 			return m.selectRepo(m.sel - 1)
@@ -257,7 +269,6 @@ func copyState(st gitx.State) gitx.State {
 	out.Recent = append([]gitx.Commit(nil), st.Recent...)
 	out.Branches = append([]gitx.Branch(nil), st.Branches...)
 	out.WeekCounts = append([]int(nil), st.WeekCounts...)
-	out.Heat = append([]int(nil), st.Heat...)
 	return out
 }
 

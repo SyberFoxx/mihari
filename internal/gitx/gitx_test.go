@@ -99,16 +99,43 @@ func TestBucketWeeksPutsRecentWorkLastAndIgnoresOld(t *testing.T) {
 	}
 }
 
-func TestBucketDaysPutsTodayLast(t *testing.T) {
+func TestBucketDailyKeepsLocalDatesAndDropsOldOnes(t *testing.T) {
 	now := time.Date(2026, 11, 29, 12, 0, 0, 0, time.UTC)
-	got := bucketDays([]int64{now.Unix(), now.Unix() - 3*24*3600}, now, 28)
-	if len(got) != 28 {
-		t.Fatalf("len = %d, want 28", len(got))
+	today := time.Date(2026, 11, 29, 9, 0, 0, 0, time.Local).Unix()
+	threeAgo := time.Date(2026, 11, 26, 9, 0, 0, 0, time.Local).Unix()
+	tooOld := time.Date(2025, 1, 2, 9, 0, 0, 0, time.Local).Unix()
+
+	got := bucketDaily([]int64{today, today, threeAgo, tooOld}, now, 365)
+	if got["2026-11-29"] != 2 {
+		t.Errorf("today = %d, want 2", got["2026-11-29"])
 	}
-	if got[27] != 1 {
-		t.Errorf("today bucket = %d, want 1", got[27])
+	if got["2026-11-26"] != 1 {
+		t.Errorf("three days ago = %d, want 1", got["2026-11-26"])
 	}
-	if got[24] != 1 {
-		t.Errorf("three days ago bucket = %d, want 1", got[24])
+	if _, ok := got["2025-01-02"]; ok {
+		t.Error("a day outside the window must be dropped")
+	}
+}
+
+func TestWeeklyCountsMatchesTheCalendarColumns(t *testing.T) {
+	now := time.Date(2026, 11, 29, 12, 0, 0, 0, time.Local) // a Sunday
+	daily := map[string]int{
+		"2026-11-29": 2, // this week
+		"2026-11-22": 1, // one week back
+		"2026-11-01": 4, // four weeks back
+	}
+
+	got := WeeklyCounts(daily, now, 52)
+	if len(got) != 52 {
+		t.Fatalf("len = %d, want 52", len(got))
+	}
+	if got[51] != 2 {
+		t.Errorf("current week = %d, want 2", got[51])
+	}
+	if got[50] != 1 {
+		t.Errorf("last week = %d, want 1", got[50])
+	}
+	if got[47] != 4 {
+		t.Errorf("four weeks back = %d, want 4", got[47])
 	}
 }

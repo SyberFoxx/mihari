@@ -10,28 +10,88 @@ import (
 	"github.com/charmbracelet/lipgloss"
 
 	"github.com/SyberFoxx/repos/internal/gitx"
+	"github.com/SyberFoxx/repos/internal/theme"
 )
 
 var (
-	colAccent = lipgloss.AdaptiveColor{Light: "25", Dark: "39"}
-	colDim    = lipgloss.AdaptiveColor{Light: "245", Dark: "240"}
-	colText   = lipgloss.AdaptiveColor{Light: "235", Dark: "252"}
-	colOk     = lipgloss.AdaptiveColor{Light: "28", Dark: "42"}
-	colWarn   = lipgloss.AdaptiveColor{Light: "130", Dark: "214"}
-	colBad    = lipgloss.AdaptiveColor{Light: "124", Dark: "203"}
-	colSelBg  = lipgloss.AdaptiveColor{Light: "152", Dark: "24"}
+	colAccent  lipgloss.Color
+	colAccent2 lipgloss.Color
+	colDim     lipgloss.Color
+	colText    lipgloss.Color
+	colOk      lipgloss.Color
+	colWarn    lipgloss.Color
+	colBad     lipgloss.Color
+	colSelBg   lipgloss.Color
+	colSelFg   lipgloss.Color
+
+	stTitle  lipgloss.Style
+	stAccent lipgloss.Style
+	stDim    lipgloss.Style
+	stText   lipgloss.Style
+	stOk     lipgloss.Style
+	stWarn   lipgloss.Style
+	stBad    lipgloss.Style
+	stSel    lipgloss.Style
+
+	gradFrom string
+	gradTo   string
 )
 
-var (
-	stTitle  = lipgloss.NewStyle().Bold(true).Foreground(colAccent)
+// Current is the palette in use.
+var Current = theme.Builtin[0]
+
+// setTheme rebuilds every style from one palette.
+func setTheme(t theme.Theme) {
+	Current = t
+	gradFrom, gradTo = t.Accent, t.Accent2
+
+	colAccent = lipgloss.Color(t.Accent)
+	colAccent2 = lipgloss.Color(t.Accent2)
+	colDim = lipgloss.Color(t.Dim)
+	colText = lipgloss.Color(t.Text)
+	colOk = lipgloss.Color(t.Ok)
+	colWarn = lipgloss.Color(t.Warn)
+	colBad = lipgloss.Color(t.Bad)
+	colSelBg = lipgloss.Color(t.SelBg)
+	colSelFg = lipgloss.Color(t.SelFg)
+
+	stTitle = lipgloss.NewStyle().Bold(true).Foreground(colAccent)
 	stAccent = lipgloss.NewStyle().Foreground(colAccent)
-	stDim    = lipgloss.NewStyle().Foreground(colDim)
-	stText   = lipgloss.NewStyle().Foreground(colText)
-	stOk     = lipgloss.NewStyle().Foreground(colOk)
-	stWarn   = lipgloss.NewStyle().Foreground(colWarn)
-	stBad    = lipgloss.NewStyle().Foreground(colBad)
-	stSel    = lipgloss.NewStyle().Background(colSelBg).Bold(true)
+	stDim = lipgloss.NewStyle().Foreground(colDim)
+	stText = lipgloss.NewStyle().Foreground(colText)
+	stOk = lipgloss.NewStyle().Foreground(colOk)
+	stWarn = lipgloss.NewStyle().Foreground(colWarn)
+	stBad = lipgloss.NewStyle().Foreground(colBad)
+	stSel = lipgloss.NewStyle().Background(colSelBg).Foreground(colSelFg).Bold(true)
+}
+
+// SetTheme switches palette for the rest of the process.
+func SetTheme(name string) theme.Theme {
+	t := theme.ByName(name)
+	setTheme(t)
+	return t
+}
+
+var (
+	iFile     string
+	iUpstream string
+	iClock    string
 )
+
+// SetIcons turns Nerd Font glyphs on or off. Off is always safe.
+func SetIcons(on bool) {
+	if !on {
+		iFile, iUpstream, iClock = "", "", ""
+		return
+	}
+	iFile = "\uf016 "
+	iUpstream = "\uf0e2 "
+	iClock = "\uf017 "
+}
+
+func init() {
+	setTheme(theme.Builtin[0])
+}
 
 const listWidth = 46
 
@@ -78,7 +138,7 @@ func (m Model) header() string {
 		}
 	}
 
-	left := gradient("repos", "#4f9cf9", "#2ec4b6") + "  " + stDim.Render(fmt.Sprintf(
+	left := gradient("repos", gradFrom, gradTo) + "  " + stDim.Render(fmt.Sprintf(
 		"%d repos · %d changed files · %d unpushed · %d idle >7d",
 		len(m.states), changed, ahead, idle))
 
@@ -221,7 +281,7 @@ func (m Model) rightPane(w, h int) string {
 	var body []string
 	switch m.tab {
 	case tabSummary:
-		body = m.summaryLines(st)
+		body = m.summaryLines(st, inner, innerH-2)
 	case tabChanges:
 		body = m.changesLines(st, inner, innerH-2)
 	case tabHistory:
@@ -256,7 +316,7 @@ func (m Model) tabBar() string {
 	return " " + strings.Join(parts, "")
 }
 
-func (m Model) summaryLines(st gitx.State) []string {
+func (m Model) summaryLines(st gitx.State, inner, avail int) []string {
 	now := m.fetchedAt
 	if now.IsZero() {
 		now = time.Now()
@@ -291,33 +351,76 @@ func (m Model) summaryLines(st gitx.State) []string {
 
 	lines := []string{
 		" " + stAccent.Render(branch) + stDim.Render("  ·  "+sync),
-		kv("path", st.Path),
-		kv("upstream", orDash(st.Upstream)),
-		kv("branches", fmt.Sprintf("%d local", len(st.Branches))),
-		kv("commits", fmt.Sprintf("%d in the last 84 days", sumOf(st.Heat))),
-		kv("last", last),
+		kv(iFile+"path", st.Path),
+		kv(iUpstream+"upstream", orDash(st.Upstream)),
+		kv(iClock+"last", last),
 		"",
 	}
 
-	peak := maxOf(st.WeekCounts)
-	lines = append(lines, " "+stDim.Render(fmt.Sprintf("activity · last 12 weeks · peak %d commits", peak)))
-	for _, row := range bars(st.WeekCounts, 4) {
-		lines = append(lines, "  "+stAccent.Render(row))
-	}
-	axis := "12w" + strings.Repeat(" ", max(1, len(st.WeekCounts)-6)) + "now"
-	lines = append(lines, "  "+stDim.Render(axis))
-
-	lines = append(lines, "", " "+stDim.Render("heatmap · last 84 days"))
-	for _, row := range heat(st.Heat, len(st.Heat)/7) {
-		lines = append(lines, "  "+stAccent.Render(row))
+	year := gitx.WeeklyCounts(st.Daily, now, 52)
+	peak := maxOf(year)
+	thisWeek := 0
+	if len(year) > 0 {
+		thisWeek = year[len(year)-1]
 	}
 
-	lines = append(lines, "", kv("changed", m.breakdown(st)))
+	lines = append(lines, " "+stDim.Render(fmt.Sprintf(
+		"activity · %d commits this year · peak %d a week", sumDaily(st.Daily), peak)))
+
+	gauge := max(6, min(16, inner-26))
+	lines = append(lines, "  "+stDim.Render("this week ")+progressBar(thisWeek, max(peak, 1), gauge, stOk))
+
+	for _, row := range brailleChart(year, max(12, inner-2), 4) {
+		lines = append(lines, "  "+stAccent.Render(row))
+	}
+
+	if avail >= len(lines)+11 {
+		cols := min(53, max(8, inner-2))
+		if grid, months := calendarGrid(st.Daily, now, cols); grid != nil {
+			lines = append(lines, "", " "+stDim.Render(strings.TrimRight(months, " ")))
+			for row := range grid {
+				var b strings.Builder
+				for _, level := range grid[row] {
+					if level < 0 {
+						b.WriteString(" ")
+						continue
+					}
+					b.WriteString(calStyle(level).Render(string(heatRunes[level])))
+				}
+				lines = append(lines, " "+b.String())
+			}
+		}
+	}
+
+	lines = append(lines, "", " "+m.breakdown(st))
+	if st.Dirty > 0 {
+		lines = append(lines, " "+m.changeBar(st, max(10, inner-2)))
+	}
 
 	if st.Err != "" {
 		lines = append(lines, "", " "+stBad.Render(st.Err))
 	}
 	return lines
+}
+
+// changeBar draws the proportional weight of each kind of change.
+func (m Model) changeBar(st gitx.State, width int) string {
+	return stackedBar([]segment{
+		{st.Modified, stWarn},
+		{st.Added, stOk},
+		{st.Deleted, stBad},
+		{st.Renamed, stAccent},
+		{st.Untracked, stDim},
+		{st.Conflicts, stBad.Bold(true)},
+	}, width)
+}
+
+func sumDaily(daily map[string]int) int {
+	total := 0
+	for _, v := range daily {
+		total += v
+	}
+	return total
 }
 
 func (m Model) breakdown(st gitx.State) string {
@@ -457,7 +560,7 @@ func diffLine(line string) string {
 }
 
 func (m Model) footer() string {
-	keys := "↑↓ repo · 1-4 tabs · J/K file · ctrl+d/u scroll · r rescan · ? keys · q quit"
+	keys := "↑↓ repo · 1-4 tabs · J/K file · ctrl+d/u scroll · r rescan · t theme · ? keys · q quit"
 	line := stDim.Render(" " + keys)
 
 	if m.loading {
@@ -477,17 +580,16 @@ func frame(title string, lines []string, w, h int, focused bool) string {
 	h = max(h, 5)
 	innerW, innerH := w-2, h-2
 
-	titleStyle := stDim
-	if focused {
-		titleStyle = stTitle
-	}
 	head := truncatePlain(title, max(1, innerW-4))
 	rule := max(0, innerW-3-len([]rune(head)))
+	top := "╭─ " + head + " " + strings.Repeat("─", rule) + "╮"
 
 	var b strings.Builder
-	b.WriteString(stDim.Render("╭─"))
-	b.WriteString(titleStyle.Render(" " + head + " "))
-	b.WriteString(stDim.Render(strings.Repeat("─", rule) + "╮"))
+	if focused {
+		b.WriteString(gradient(top, gradFrom, gradTo))
+	} else {
+		b.WriteString(stDim.Render(top))
+	}
 	b.WriteString("\n")
 
 	for i := 0; i < innerH; i++ {
@@ -508,7 +610,7 @@ func frame(title string, lines []string, w, h int, focused bool) string {
 }
 
 func kv(key, value string) string {
-	return " " + stDim.Render(fitPlain(key, 10)) + stText.Render(value)
+	return " " + stDim.Render(fitPlain(key, 12)) + stText.Render(value)
 }
 
 func orDash(s string) string {
@@ -637,6 +739,7 @@ var helpLines = []string{
 	"",
 	"  panel",
 	"    r                 rescan every repository",
+	"    t                 next colour palette (saved to the config)",
 	"    ?                 close this help",
 	"    q                 quit",
 	"",

@@ -8,6 +8,7 @@ import (
 	"flag"
 	"fmt"
 	"os"
+	"os/exec"
 	"strings"
 	"text/tabwriter"
 	"time"
@@ -65,7 +66,15 @@ func main() {
 		return
 	}
 
-	model := ui.New(cfg.Roots, cfg.Ignore, cfgPath)
+	ui.SetTheme(cfg.Theme)
+	ui.SetIcons(iconsEnabled(cfg.Icons))
+
+	model := ui.New(cfg.Roots, cfg.Ignore, cfgPath, func(name string) {
+		cfg.Theme = name
+		if err := config.Save(cfg); err != nil {
+			fmt.Fprintf(os.Stderr, "config: %v\n", err)
+		}
+	})
 	program := tea.NewProgram(model, tea.WithAltScreen())
 	if _, err := program.Run(); err != nil {
 		fmt.Fprintf(os.Stderr, "repos: %v\n", err)
@@ -151,4 +160,24 @@ func splitList(s string) []string {
 		}
 	}
 	return out
+}
+
+// iconsEnabled resolves the "icons" setting. Auto asks the fontconfig
+// catalogue, because assuming a Nerd Font renders boxes on a plain terminal.
+func iconsEnabled(mode string) bool {
+	switch strings.ToLower(strings.TrimSpace(mode)) {
+	case "on", "true", "yes":
+		return true
+	case "off", "false", "no":
+		return false
+	}
+	return hasNerdFont()
+}
+
+func hasNerdFont() bool {
+	out, err := exec.Command("fc-list", ":family").Output()
+	if err != nil {
+		return false
+	}
+	return strings.Contains(strings.ToLower(string(out)), "nerd")
 }

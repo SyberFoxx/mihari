@@ -18,8 +18,8 @@ import (
 const (
 	// Weeks of history drawn as bars.
 	Weeks = 12
-	// HeatDays of history drawn as a heatmap.
-	HeatDays = 84
+	// YearDays of history drawn as the contribution calendar.
+	YearDays = 365
 	// RecentLimit is how many commits the history tab keeps.
 	RecentLimit = 40
 	// DiffLimit caps how many diff lines the preview holds.
@@ -99,7 +99,7 @@ type State struct {
 	Last       Commit
 	NoCommits  bool
 	WeekCounts []int
-	Heat       []int
+	Daily      map[string]int
 
 	Branches []Branch
 
@@ -114,7 +114,7 @@ func Collect(path, name, group string, now time.Time) State {
 		Name:       name,
 		Group:      group,
 		WeekCounts: make([]int, Weeks),
-		Heat:       make([]int, HeatDays),
+		Daily:      make(map[string]int),
 	}
 
 	out, err := run(path, 10*time.Second, "status", "--porcelain=v2", "--branch", "-z", "--untracked-files=normal")
@@ -154,11 +154,11 @@ func Collect(path, name, group string, now time.Time) State {
 		st.Err = shortErr(logErr)
 	}
 
-	if actOut, actErr := run(path, 10*time.Second, "log",
-		"--since=84.days", "-n", "8000", "--pretty=format:%at"); actErr == nil {
+	if actOut, actErr := run(path, 15*time.Second, "log",
+		"--since=365.days", "-n", "20000", "--pretty=format:%at"); actErr == nil {
 		stamps := parseStamps(actOut)
 		st.WeekCounts = bucketWeeks(stamps, now, Weeks)
-		st.Heat = bucketDays(stamps, now, HeatDays)
+		st.Daily = bucketDaily(stamps, now, YearDays)
 	}
 
 	return st
@@ -449,19 +449,45 @@ func bucketWeeks(stamps []int64, now time.Time, weeks int) []int {
 	return out
 }
 
-func bucketDays(stamps []int64, now time.Time, days int) []int {
-	out := make([]int, days)
+// WeeklyCounts buckets a daily map into weeks, oldest first, so a chart and a
+// calendar built from the same data tell the same story.
+func WeeklyCounts(daily map[string]int, now time.Time, weeks int) []int {
+	out := make([]int, weeks)
+	today := time.Date(now.Year(), now.Month(), now.Day(), 0, 0, 0, 0, now.Location())
+	todayDow := int(today.Weekday())
+
+	for key, n := range daily {
+		day, err := time.ParseInLocation("2006-01-02", key, now.Location())
+		if err != nil {
+			continue
+		}
+		daysAgo := int(today.Sub(day).Hours()/24 + 0.5)
+		if daysAgo < 0 {
+			continue
+		}
+		idx := weeks - 1 - (daysAgo+todayDow)/7
+		if idx < 0 || idx >= weeks {
+			continue
+		}
+		out[idx] += n
+	}
+	return out
+}
+
+// bucketDaily counts commits per local calendar day, for the last days.
+func bucketDaily(stamps []int64, now time.Time, days int) map[string]int {
+	out := make(map[string]int, days)
 	nowSec := now.Unix()
 	for _, t := range stamps {
 		age := nowSec - t
 		if age < 0 {
 			age = 0
 		}
-		idx := days - 1 - int(age/86400)
-		if idx < 0 || idx >= days {
+		if int(age/86400) >= days {
 			continue
 		}
-		out[idx]++
+		key := time.Unix(t, 0).Local().Format("2006-01-02")
+		out[key]++
 	}
 	return out
 }

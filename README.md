@@ -21,10 +21,25 @@ commits, pushes or resets anything.
  ↑↓ repo · 1-4 tabs · J/K file · ctrl+d/u scroll · r rescan · q quit
 ```
 
+## Look and feel
+
+Five palettes ship with the binary — `starlight`, `catppuccin`, `tokyonight`,
+`gruvbox` and `nord` — and `t` cycles through them, saving the choice to the
+config. The focused pane gets a gradient border in the palette's accent pair.
+
+Nerd Font glyphs are used for the summary labels. `icons` is `auto` by
+default: the panel asks fontconfig whether a Nerd Font is installed and falls
+back to plain text when it is not, so a stock terminal never shows boxes.
+
+The activity view is a **braille area chart** (2x4 sub-cells per character,
+52 weeks) next to a **365-day contribution calendar**, both built from the
+same one-year `git log` call.
+
 ## What it shows
 
-- **Summary** — branch, upstream, ahead/behind, last commit, a 12-week bar
-  chart of commits, an 84-day heatmap, and a breakdown of pending changes.
+- **Summary** — branch, upstream, ahead/behind, last commit, a 52-week
+  braille chart, a 365-day contribution calendar, a this-week gauge and a
+  stacked bar showing the weight of every kind of pending change.
 - **Changes** — every changed file with its status and `+/-` counts, plus the
   unified diff of the selected file.
 - **History** — the last 40 commits with author and relative date.
@@ -49,7 +64,9 @@ Written on first run to `~/.config/repos/config.json`:
 ```json
 {
   "roots": ["/home/you"],
-  "ignore": ["node_modules", ".cache", ".local", "target", "dist", "vendor"]
+  "ignore": ["node_modules", ".cache", ".local", "target", "dist", "vendor"],
+  "theme": "starlight",
+  "icons": "auto"
 }
 ```
 

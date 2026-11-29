@@ -15,9 +15,9 @@ func demoStates(now time.Time) []gitx.State {
 	for i := range weeks {
 		weeks[i] = i % 7
 	}
-	heat := make([]int, gitx.HeatDays)
-	for i := range heat {
-		heat[i] = i % 5
+	daily := make(map[string]int, 365)
+	for i := 0; i < 60; i++ {
+		daily[now.AddDate(0, 0, -i).Format("2006-01-02")] = i % 4
 	}
 
 	files := []gitx.FileChange{
@@ -41,7 +41,7 @@ func demoStates(now time.Time) []gitx.State {
 		Path: "/home/ramses/Proyectos/downlink", Name: "downlink", Group: "Proyectos",
 		Branch: "main", Upstream: "origin/main", Ahead: 3,
 		Files: files, Dirty: len(files), Modified: 2, Added: 1, Untracked: 1,
-		Recent: recent, Last: recent[0], WeekCounts: weeks, Heat: heat, Branches: branches,
+		Recent: recent, Last: recent[0], WeekCounts: weeks, Daily: daily, Branches: branches,
 	}}
 }
 
@@ -120,7 +120,7 @@ func TestChangeRowsNeverOverflowThePane(t *testing.T) {
 		var body []string
 		switch tab {
 		case tabSummary:
-			body = m.summaryLines(st)
+			body = m.summaryLines(st, 88, 19)
 		case tabChanges:
 			body = m.changesLines(st, 88, 19)
 		case tabHistory:
