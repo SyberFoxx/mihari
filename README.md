@@ -11,6 +11,8 @@ themes, and a diff you can read side by side.
 repository, and not a single command that can change one of them.
 
 [![ci](https://github.com/SyberFoxx/mihari/actions/workflows/ci.yml/badge.svg)](https://github.com/SyberFoxx/mihari/actions/workflows/ci.yml)
+[![release](https://img.shields.io/github/v/release/SyberFoxx/mihari?label=release)](https://github.com/SyberFoxx/mihari/releases/latest)
+![go](https://img.shields.io/badge/go-1.24%2B-00ADD8?logo=go&logoColor=white)
 
 </div>
 
@@ -63,6 +65,8 @@ single byte.
 | `y` | copy path, branch or hash to the clipboard |
 | `o` | open the repository directory |
 | `s` | cycle side-by-side diff: auto · off · on |
+| `S` | cycle sort: name · activity · changed · group |
+| `w` | toggle auto refresh (every 5 s) |
 | `t` | next colour palette (saved to the config) |
 | `r` | rescan everything |
 | `?` | the key map |
@@ -90,8 +94,16 @@ mihari --roots /mnt/x   # scan another directory
 mihari --serve 23234    # serve the panel over SSH on 127.0.0.1:23234
 ```
 
+```sh
+mihari --completions fish > ~/.config/fish/completions/mihari.fish
+mihari --log ~/.cache/mihari.log      # diagnostics when something looks wrong
+mihari --github                       # ask gh for the last CI run of each repo
+```
+
 `--serve` uses its own host key at `~/.config/mihari/ssh_host_ed25519` and binds
-to the loopback address unless you give an explicit host.
+to the loopback address unless you give an explicit host. `--github` shells out
+to `gh` per repository, so it is opt-in; every failure is silent and simply
+leaves the column empty.
 
 ## Configuration
 
@@ -112,6 +124,12 @@ Written on first run to `~/.config/mihari/config.json`:
 - `theme` — `starlight`, `catppuccin`, `tokyonight`, `gruvbox` or `nord`.
 - `icons` — `auto` asks fontconfig whether a Nerd Font is installed and falls
   back to plain text, so a stock terminal never shows boxes.
+- `github` — `true` adds the last CI run of each repository, read through `gh`.
+- `themes` — an array of your own palettes; each one needs `name`, `accent`,
+  `accent2`, `dim`, `text`, `ok`, `warn`, `bad`, `selbg` and `selfg` as
+  `#rrggbb`, and then it joins the `t` cycle.
+
+Bad settings are reported on stderr instead of falling back in silence.
 
 ## Why read-only
 
@@ -123,6 +141,15 @@ inviting.
 So `mihari` reports; the surgery stays in `lazygit`, `gita` or plain `git`. The
 only file it ever writes is its own configuration.
 
+## Recording
+
+`demo.tape` is a [vhs](https://github.com/charmbracelet/vhs) script that
+records the panel. It needs `vhs` and `ttyd`, then:
+
+```sh
+vhs demo.tape        # writes demo.gif
+```
+
 ## Tests
 
 ```sh
@@ -130,8 +157,9 @@ go test ./...
 ```
 
 Discovery, the `git status --porcelain=v2` parser, week and day bucketing,
-fuzzy ranking, the diff pairing, every chart, every palette and the exact
-width of every rendered line are covered. The layout tests assert that no pane
+fuzzy ranking, the diff pairing, every chart, every palette, the config
+round trip, a real `git init` scan, and the exact width of every rendered line
+are covered. CI runs the whole suite twice, once under `-race`. The layout tests assert that no pane
 ever wraps: a single column of drift shows up as a failure, not as a crooked
 box.
 
