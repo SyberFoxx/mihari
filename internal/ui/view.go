@@ -233,8 +233,14 @@ func (m Model) leftPane(w, h int) string {
 	}
 
 	title := "mihari"
+	switch m.scope {
+	case scopeLocal:
+		title = fmt.Sprintf("mihari · local %d", len(visible))
+	case scopeGithub:
+		title = fmt.Sprintf("mihari · github %d", len(visible))
+	}
 	if m.attention {
-		title = fmt.Sprintf("mihari · !%d", len(visible))
+		title += fmt.Sprintf(" · !%d", len(visible))
 	}
 	switch m.mode {
 	case modeFilter:
@@ -943,7 +949,7 @@ func diffLine(line string) string {
 }
 
 func (m Model) footer() string {
-	keys := "↑↓ repo · ctrl+g github · 1-7 tabs · J/K file or commit · / filter · ! attention · d lazygit · S sort · t theme · q quit"
+	keys := "↑↓ repo · ctrl+s scope · ctrl+g github · 1-7 tabs · J/K file or commit · / filter · ! attention · d lazygit · S sort · t theme · q quit"
 	switch m.mode {
 	case modeFilter:
 		keys = "/ " + m.query + "▏  enter keeps · esc clears"

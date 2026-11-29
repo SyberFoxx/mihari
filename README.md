@@ -67,6 +67,7 @@ It reports. The surgery stays in `lazygit`, `gita` or plain `git`.
 | `t` | next colour palette (saved to the config) |
 | `r` | rescan everything |
 | `ctrl+g` | turn the host view on or off (saved to the config) |
+| `ctrl+s` | scope the list: all · local only · github only |
 | `?` | the key map |
 | `q` | quit |
 | mouse | wheel scrolls, click selects a repository |

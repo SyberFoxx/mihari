@@ -54,6 +54,15 @@ const (
 	sortGroup
 )
 
+// Scope narrows the list to one half of the world.
+const (
+	scopeAll = iota
+	scopeLocal
+	scopeGithub
+)
+
+var scopeNames = []string{"all", "local only", "github only"}
+
 var sortNames = []string{"name", "activity", "changed", "group"}
 
 type loadedMsg struct {
@@ -128,6 +137,7 @@ type Model struct {
 	readmeOffset int
 
 	attention bool
+	scope     int
 	execErr   error
 
 	tasks      tasks.List
@@ -582,6 +592,11 @@ func (m Model) handleKey(key tea.KeyMsg) (tea.Model, tea.Cmd) {
 
 	case "ctrl+g":
 		return m.toggleGithub()
+
+	case "ctrl+s":
+		m.scope = (m.scope + 1) % len(scopeNames)
+		m.sel = m.firstVisible()
+		return m.toastCmd("scope · "+scopeNames[m.scope], false)
 
 	case "!":
 		m.attention = !m.attention
@@ -1044,6 +1059,7 @@ var paletteActions = []string{
 	"Go to Readme",
 	"Toggle side-by-side diff",
 	"Toggle github",
+	"Cycle scope: all, local, github",
 	"Copy repository path",
 	"Copy current branch",
 	"Clear filter",
@@ -1114,6 +1130,10 @@ func (m Model) runAction(action string) (tea.Model, tea.Cmd) {
 		return m.toastCmd("branch copied", false)
 	case "Toggle github":
 		return m.toggleGithub()
+	case "Cycle scope: all, local, github":
+		m.scope = (m.scope + 1) % len(scopeNames)
+		m.sel = m.firstVisible()
+		return m.toastCmd("scope · "+scopeNames[m.scope], false)
 	case "Clear filter":
 		m.query = ""
 		m.sel = m.firstVisible()
@@ -1137,6 +1157,17 @@ func (m Model) matches(idx int) bool {
 		return false
 	}
 	st := m.states[idx]
+
+	switch m.scope {
+	case scopeLocal:
+		if st.Remote {
+			return false
+		}
+	case scopeGithub:
+		if !st.Remote {
+			return false
+		}
+	}
 
 	if m.attention && !needsAttention(st, m.fetchedAt) {
 		return false

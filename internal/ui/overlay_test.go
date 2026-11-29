@@ -6,6 +6,8 @@ import (
 	"time"
 
 	"github.com/charmbracelet/lipgloss"
+
+	"github.com/SyberFoxx/mihari/internal/gitx"
 )
 
 func TestFuzzyMatchFindsSubsequencesAndRejectsMisses(t *testing.T) {
@@ -146,5 +148,31 @@ func TestSliceStyledKeepsVisibleColumns(t *testing.T) {
 	}
 	if got := sliceStyled(s, 20, 24); visibleWidth(got) != 4 {
 		t.Errorf("past the end should pad, width = %d", visibleWidth(got))
+	}
+}
+
+func TestScopeNarrowsTheWorld(t *testing.T) {
+	now := time.Date(2026, 11, 29, 12, 0, 0, 0, time.UTC)
+	states := demoStates(now)
+	states = append(states, gitx.State{Name: "osrs_exchange", Group: "github", Remote: true})
+
+	for _, tc := range []struct {
+		scope int
+		want  int
+	}{
+		{scopeAll, 2},
+		{scopeLocal, 1},
+		{scopeGithub, 1},
+	} {
+		m := Model{states: states, scope: tc.scope, fetchedAt: now}
+		if got := len(m.visible()); got != tc.want {
+			t.Errorf("scope %d: %d visible, want %d", tc.scope, got, tc.want)
+		}
+	}
+
+	// A scope and the attention filter compose.
+	m := Model{states: states, scope: scopeGithub, attention: true, fetchedAt: now}
+	if got := len(m.visible()); got != 0 {
+		t.Errorf("a remote repository is never 'attention': got %d", got)
 	}
 }
