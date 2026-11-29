@@ -16,6 +16,7 @@ import (
 
 	"github.com/SyberFoxx/mihari/internal/gitx"
 	"github.com/SyberFoxx/mihari/internal/scan"
+	"github.com/SyberFoxx/mihari/internal/tasks"
 	"github.com/SyberFoxx/mihari/internal/theme"
 )
 
@@ -27,11 +28,12 @@ const (
 	tabHistory
 	tabBranches
 	tabReadme
+	tabTasks
 	tabTimeline
 	tabCount
 )
 
-var tabNames = [tabCount]string{"Summary", "Changes", "History", "Branches", "Readme", "Timeline"}
+var tabNames = [tabCount]string{"Summary", "Changes", "History", "Branches", "Readme", "Tasks", "Timeline"}
 
 // mode is which surface owns the keyboard.
 type mode int
@@ -59,8 +61,15 @@ type loadedMsg struct {
 }
 
 type detailMsg struct {
-	idx int
-	st  gitx.State
+	idx   int
+	st    gitx.State
+	tasks tasks.List
+}
+
+type commitMsg struct {
+	idx  int
+	hash string
+	body string
 }
 
 type diffMsg struct {
@@ -103,6 +112,11 @@ type Model struct {
 
 	attention bool
 	execErr   error
+
+	tasks      tasks.List
+	commitSel  int
+	commitFor  string
+	commitBody string
 
 	w, h      int
 	loading   bool
@@ -211,10 +225,11 @@ func (m Model) loadDetails(idx int) tea.Cmd {
 		return nil
 	}
 	st := copyState(m.states[idx])
+	repoPath := st.Path
 	return func() tea.Msg {
 		st.LoadBranches()
 		st.LoadNumstat()
-		return detailMsg{idx: idx, st: st}
+		return detailMsg{idx: idx, st: st, tasks: tasks.Read(repoPath)}
 	}
 }
 
@@ -319,6 +334,19 @@ func (m Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		if msg.idx >= 0 && msg.idx < len(m.states) {
 			m.states[msg.idx] = msg.st
 		}
+		if msg.idx == m.sel {
+			m.tasks = msg.tasks
+			if m.tab == tabHistory {
+				m.commitSel = 0
+				return m, m.loadCommit(m.sel)
+			}
+		}
+		return m, nil
+
+	case commitMsg:
+		if msg.idx == m.sel && msg.hash == m.commitHash() {
+			m.commitFor, m.commitBody = msg.hash, msg.body
+		}
 		return m, nil
 
 	case diffMsg:
@@ -415,7 +443,7 @@ func (m Model) handleKey(key tea.KeyMsg) (tea.Model, tea.Cmd) {
 	case "down", "j", "right", "l":
 		return m.moveRepo(+1)
 
-	case "1", "2", "3", "4", "5":
+	case "1", "2", "3", "4", "5", "6", "7":
 		return m.setTab(tabID(int(key.String()[0]-'0') - 1))
 
 	case "tab":
@@ -430,12 +458,22 @@ func (m Model) handleKey(key tea.KeyMsg) (tea.Model, tea.Cmd) {
 			m.diffOffset = 0
 			return m, m.loadDiff(m.sel)
 		}
+		if m.tab == tabHistory && len(m.states) > 0 && m.commitSel < len(m.states[m.sel].Recent)-1 {
+			m.commitSel++
+			m.diffOffset = 0
+			return m, m.loadCommit(m.sel)
+		}
 
 	case "K":
 		if m.tab == tabChanges && len(m.states) > 0 && m.fileSel > 0 {
 			m.fileSel--
 			m.diffOffset = 0
 			return m, m.loadDiff(m.sel)
+		}
+		if m.tab == tabHistory && m.commitSel > 0 {
+			m.commitSel--
+			m.diffOffset = 0
+			return m, m.loadCommit(m.sel)
 		}
 
 	case "ctrl+d", "pgdown":
@@ -641,6 +679,9 @@ func (m Model) selectRepo(idx int) (tea.Model, tea.Cmd) {
 	m.diffBody = ""
 	m.diffFor = ""
 	m.readmeOffset = 0
+	m.commitSel = 0
+	m.commitBody = ""
+	m.commitFor = ""
 	return m, tea.Batch(m.loadDetails(idx), m.loadDiff(idx), m.loadReadme(idx))
 }
 
@@ -657,8 +698,37 @@ func (m Model) setTab(tab tabID) (tea.Model, tea.Cmd) {
 		}
 	case tabReadme:
 		return m, m.loadReadme(m.sel)
+	case tabHistory:
+		return m, m.loadCommit(m.sel)
 	}
 	return m, nil
+}
+
+// commitHash is the commit the History tab points at.
+func (m Model) commitHash() string {
+	if len(m.states) == 0 {
+		return ""
+	}
+	recent := m.states[m.sel].Recent
+	if len(recent) == 0 {
+		return ""
+	}
+	return recent[clamp(m.commitSel, 0, len(recent)-1)].Hash
+}
+
+// loadCommit reads the patch of one commit.
+func (m Model) loadCommit(idx int) tea.Cmd {
+	if idx < 0 || idx >= len(m.states) {
+		return nil
+	}
+	hash := m.commitHash()
+	if hash == "" || hash == m.commitFor {
+		return nil
+	}
+	repoPath := m.states[idx].Path
+	return func() tea.Msg {
+		return commitMsg{idx: idx, hash: hash, body: gitx.Show(repoPath, hash)}
+	}
 }
 
 func (m *Model) scroll(delta int) {

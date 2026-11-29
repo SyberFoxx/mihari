@@ -279,6 +279,16 @@ func (s *State) LoadNumstat() {
 	}
 }
 
+// Show returns the diff and the stat of one commit.
+func Show(repoPath, hash string) string {
+	out, err := run(repoPath, 20*time.Second, "show", "--no-color", "--stat", "--patch",
+		"--format=%h · %an · %ar%n%s%n", hash)
+	if err != nil || len(out) == 0 {
+		return "no diff for " + hash
+	}
+	return clipDiff(string(out))
+}
+
 // Readme returns the first README found in the repository root.
 func Readme(repoPath string) string {
 	for _, name := range []string{"README.md", "readme.md", "Readme.md", "README.markdown", "README"} {

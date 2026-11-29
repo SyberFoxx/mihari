@@ -358,6 +358,8 @@ func (m Model) rightPane(w, h int) string {
 		body = m.branchesLines(st)
 	case tabReadme:
 		body = readmeLines(m.readmeText, innerH-2, m.readmeOffset)
+	case tabTasks:
+		body = m.tasksLines(innerH - 2)
 	case tabTimeline:
 		body = m.timelineLines(innerH - 2)
 	}
@@ -370,6 +372,9 @@ func (m Model) tabBar(inner int) string {
 	var counts [tabCount]int
 	if len(m.states) > 0 {
 		counts[tabChanges] = m.states[m.sel].Dirty
+	}
+	if len(m.states) > 0 && m.tasks.Pending() > 0 {
+		counts[tabTasks] = m.tasks.Pending()
 	}
 
 	// On a narrow pane the counts are the first thing to go, then the numbers.
@@ -554,7 +559,7 @@ func (m Model) historyLines(st gitx.State) []string {
 	}
 
 	lines := []string{stDim.Render(" " + fitPlain("commit", 8) + fitPlain("when", 6) + fitPlain("author", 14) + "subject")}
-	for _, c := range st.Recent {
+	for i, c := range st.Recent {
 		hash := c.Hash
 		if len(hash) > 7 {
 			hash = hash[:7]
@@ -563,7 +568,53 @@ func (m Model) historyLines(st gitx.State) []string {
 		if subject == "" {
 			subject = "(no subject)"
 		}
+		row := " " + fitPlain(hash, 8) + fitPlain(ago(c.When, now), 6) + fitPlain(c.Author, 14) + subject
+		if i == m.commitSel {
+			lines = append(lines, stSel.Render("▸"+row[1:]))
+			continue
+		}
 		lines = append(lines, " "+stAccent.Render(fitPlain(hash, 8))+stText.Render(fitPlain(ago(c.When, now), 6))+stDim.Render(fitPlain(c.Author, 14))+stText.Render(subject))
+	}
+
+	lines = append(lines, stDim.Render(" "+strings.Repeat("─", 40)), "")
+	if m.commitBody == "" {
+		lines = append(lines, stDim.Render(" loading the patch…"))
+		return lines
+	}
+	for _, raw := range strings.Split(m.commitBody, "\n") {
+		lines = append(lines, " "+diffLine(raw))
+	}
+	return lines
+}
+
+// tasksLines shows the work a repository declares about itself.
+func (m Model) tasksLines(avail int) []string {
+	if len(m.tasks.Items) == 0 {
+		return []string{"", stDim.Render("  this repository declares no tasks"), "",
+			stDim.Render("  mihari reads odd/tasks/*.md: task lines and checkboxes")}
+	}
+
+	lines := []string{" " + stDim.Render(fmt.Sprintf("%d pending · %d done · %s",
+		m.tasks.Pending(), m.tasks.Done(), strings.Join(m.tasks.Sources, ", ")))}
+
+	height := max(3, avail-len(lines))
+	shown, skipped := 0, 0
+	for _, item := range m.tasks.Items {
+		if item.Done {
+			continue
+		}
+		if shown >= height {
+			skipped++
+			continue
+		}
+		lines = append(lines, " "+stWarn.Render("○ ")+stText.Render(truncatePlain(item.Text, 200)))
+		shown++
+	}
+	if skipped > 0 {
+		lines = append(lines, stDim.Render(fmt.Sprintf("  … %d more pending", skipped)))
+	}
+	if shown == 0 {
+		lines = append(lines, " "+stOk.Render("✓ nothing pending"))
 	}
 	return lines
 }
@@ -724,7 +775,7 @@ func diffLine(line string) string {
 }
 
 func (m Model) footer() string {
-	keys := "↑↓ repo · 1-6 tabs · J/K file · / filter · ! attention · d lazygit · S sort · w auto · t theme · q quit"
+	keys := "↑↓ repo · 1-7 tabs · J/K file or commit · / filter · ! attention · d lazygit · S sort · t theme · q quit"
 	switch m.mode {
 	case modeFilter:
 		keys = "/ " + m.query + "▏  enter keeps · esc clears"
