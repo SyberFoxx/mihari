@@ -77,6 +77,12 @@ type detailMsg struct {
 	tasks tasks.List
 }
 
+type remoteMsg struct {
+	idx  int
+	name string
+	data hub.Data
+}
+
 type branchMsg struct {
 	idx    int
 	branch string
@@ -140,16 +146,19 @@ type Model struct {
 	scope     int
 	execErr   error
 
-	tasks      tasks.List
-	hubInfo    hub.Info
-	hubFor     string
-	hubLoading bool
-	branchSel  int
-	branchBody string
-	branchFor  string
-	commitSel  int
-	commitFor  string
-	commitBody string
+	tasks        tasks.List
+	hubInfo      hub.Info
+	hubFor       string
+	hubLoading   bool
+	remoteData   hub.Data
+	remoteFor    string
+	remoteReadme string
+	branchSel    int
+	branchBody   string
+	branchFor    string
+	commitSel    int
+	commitFor    string
+	commitBody   string
 
 	w, h      int
 	loading   bool
@@ -404,6 +413,17 @@ func (m Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 			if m.tab == tabHistory {
 				m.commitSel = 0
 				return m, m.loadCommit(m.sel)
+			}
+		}
+		return m, nil
+
+	case remoteMsg:
+		if msg.idx == m.sel && m.states[msg.idx].FullName == msg.name {
+			m.remoteData = msg.data
+			m.remoteFor = msg.name
+			m.remoteReadme = ""
+			if msg.data.Readme != "" {
+				m.remoteReadme = renderReadme(msg.data.Readme, m.readmeWidth())
 			}
 		}
 		return m, nil
@@ -786,10 +806,13 @@ func (m Model) selectRepo(idx int) (tea.Model, tea.Cmd) {
 	m.hubInfo = hub.Info{}
 	m.hubFor = ""
 	m.hubLoading = false
+	m.remoteData = hub.Data{}
+	m.remoteFor = ""
+	m.remoteReadme = ""
 	m.branchSel = 0
 	m.branchBody = ""
 	m.branchFor = ""
-	return m, tea.Batch(m.loadDetails(idx), m.loadDiff(idx), m.loadReadme(idx))
+	return m, tea.Batch(m.loadDetails(idx), m.loadDiff(idx), m.loadReadme(idx), m.loadRemote(idx))
 }
 
 func (m Model) setTab(tab tabID) (tea.Model, tea.Cmd) {
@@ -800,13 +823,22 @@ func (m Model) setTab(tab tabID) (tea.Model, tea.Cmd) {
 	case tabChanges:
 		return m, m.loadDiff(m.sel)
 	case tabBranches:
+		if len(m.states) > 0 && m.states[m.sel].Remote {
+			return m, m.loadRemote(m.sel)
+		}
 		if len(m.states) > 0 && len(m.states[m.sel].Branches) == 0 {
 			return m, tea.Batch(m.loadDetails(m.sel), m.loadHub(m.sel), m.loadBranchDiff(m.sel))
 		}
 		return m, tea.Batch(m.loadHub(m.sel), m.loadBranchDiff(m.sel))
 	case tabReadme:
+		if len(m.states) > 0 && m.states[m.sel].Remote {
+			return m, m.loadRemote(m.sel)
+		}
 		return m, m.loadReadme(m.sel)
 	case tabHistory:
+		if len(m.states) > 0 && m.states[m.sel].Remote {
+			return m, m.loadRemote(m.sel)
+		}
 		return m, m.loadCommit(m.sel)
 	}
 	return m, nil
@@ -818,6 +850,9 @@ func (m Model) toggleGithub() (tea.Model, tea.Cmd) {
 	m.hubInfo = hub.Info{}
 	m.hubFor = ""
 	m.hubLoading = false
+	m.remoteData = hub.Data{}
+	m.remoteFor = ""
+	m.remoteReadme = ""
 	m.branchSel = 0
 	m.branchBody = ""
 	m.branchFor = ""
@@ -866,6 +901,25 @@ func (m Model) loadBranchDiff(idx int) tea.Cmd {
 	base, repoPath := st.Base, st.Path
 	return func() tea.Msg {
 		return branchMsg{idx: idx, branch: branch.Name, body: gitx.BranchDiff(repoPath, base, branch.Name)}
+	}
+}
+
+// loadRemote reads the host copy of a repository that is not on this disk.
+func (m Model) loadRemote(idx int) tea.Cmd {
+	if !m.github || idx < 0 || idx >= len(m.states) {
+		return nil
+	}
+	st := m.states[idx]
+	if !st.Remote || st.FullName == "" {
+		return nil
+	}
+	if m.remoteFor == st.FullName {
+		return nil
+	}
+
+	name := st.FullName
+	return func() tea.Msg {
+		return remoteMsg{idx: idx, name: name, data: hub.LoadRemote(name, 10*time.Second)}
 	}
 }
 

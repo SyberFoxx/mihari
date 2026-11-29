@@ -121,8 +121,10 @@ With `github` enabled, the Branches tab also shows what exists on the host:
 the branches that never came down to this machine and every open pull request.
 With `github` enabled the list also carries the repositories that exist on the
 account and were never cloned here, each with its own card: language, last
-push, stars and a link. `o` opens it, `y` copies the link, and `d` refuses
-because there is nothing local to hand to lazygit.
+push, stars and a link — and when you open one, History, Branches and Readme
+are read from the API instead of the disk, so a repository you never cloned
+still has commits, branches and its README. `o` opens it, `y` copies the link,
+and `d` refuses because there is nothing local to hand to lazygit.
 
 It does not fetch on its own — it compares, so your `.git` is never touched,
 and it has an eight second ceiling per repository. `--fetch` is the explicit

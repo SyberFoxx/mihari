@@ -367,7 +367,11 @@ func (m Model) rightPane(w, h int) string {
 	case tabBranches:
 		body = m.branchesLines(st)
 	case tabReadme:
-		body = readmeLines(m.readmeText, avail, m.readmeOffset)
+		text := m.readmeText
+		if st.Remote {
+			text = m.remoteReadme
+		}
+		body = readmeLines(text, avail, m.readmeOffset)
 	case tabTasks:
 		body = m.tasksLines(avail)
 	case tabTimeline:
@@ -651,6 +655,9 @@ func (m Model) breakdown(st gitx.State) string {
 }
 
 func (m Model) historyLines(st gitx.State) []string {
+	if st.Remote {
+		return m.remoteHistory(st)
+	}
 	if len(st.Recent) == 0 {
 		return []string{"", stDim.Render("  no commits yet")}
 	}
@@ -685,6 +692,52 @@ func (m Model) historyLines(st gitx.State) []string {
 	}
 	for _, raw := range strings.Split(m.commitBody, "\n") {
 		lines = append(lines, " "+diffLine(raw))
+	}
+	return lines
+}
+
+// remoteHistory lists commits read from the host, not from the disk.
+func (m Model) remoteHistory(st gitx.State) []string {
+	if m.remoteData.Err != "" && len(m.remoteData.Commits) == 0 {
+		return []string{"", " " + stBad.Render(m.remoteData.Err)}
+	}
+	if len(m.remoteData.Commits) == 0 {
+		return []string{"", " " + stDim.Render("asking the host…")}
+	}
+
+	now := m.fetchedAt
+	if now.IsZero() {
+		now = time.Now()
+	}
+
+	lines := []string{" " + stDim.Render(fmt.Sprintf(
+		"%d commits from %s · not cloned here", len(m.remoteData.Commits), st.FullName))}
+	for _, c := range m.remoteData.Commits {
+		hash := c.Hash
+		if len(hash) > 7 {
+			hash = hash[:7]
+		}
+		lines = append(lines, " "+stAccent.Render(fitPlain(hash, 8))+
+			stText.Render(fitPlain(ago(c.When, now), 6))+
+			stDim.Render(fitPlain(c.Author, 14))+
+			stText.Render(c.Subject))
+	}
+	return lines
+}
+
+// remoteBranches lists the branches the host reports.
+func (m Model) remoteBranches(st gitx.State) []string {
+	if m.remoteData.Err != "" && len(m.remoteData.Branches) == 0 {
+		return []string{"", " " + stBad.Render(m.remoteData.Err)}
+	}
+	if len(m.remoteData.Branches) == 0 {
+		return []string{"", " " + stDim.Render("asking the host…")}
+	}
+
+	lines := []string{" " + stDim.Render(fmt.Sprintf(
+		"%d branches on %s · not cloned here", len(m.remoteData.Branches), st.FullName))}
+	for _, name := range m.remoteData.Branches {
+		lines = append(lines, " "+stAccent.Render(" "+name))
 	}
 	return lines
 }
@@ -783,6 +836,9 @@ func (m Model) timelineLines(avail int) []string {
 }
 
 func (m Model) branchesLines(st gitx.State) []string {
+	if st.Remote {
+		return m.remoteBranches(st)
+	}
 	if len(st.Branches) == 0 {
 		return []string{"", stDim.Render("  no local branches yet")}
 	}
