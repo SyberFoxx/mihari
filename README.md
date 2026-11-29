@@ -134,7 +134,7 @@ Written on first run to `~/.config/mihari/config.json`:
 - `roots` — where to look. Add an external drive here.
 - `ignore` — directory names never entered, so a package cache full of `.git`
   files cannot slow the scan down.
-- `theme` — `starlight`, `catppuccin`, `tokyonight`, `gruvbox` or `nord`.
+- `theme` — `starlight`, `catppuccin`, `tokyonight`, `gruvbox`, `nord`, `sakura` or `tinta`.
 - `icons` — `auto` asks fontconfig whether a Nerd Font is installed and falls
   back to plain text, so a stock terminal never shows boxes.
 - `github` — adds the last CI run of each repository, read through `gh`.

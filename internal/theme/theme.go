@@ -43,6 +43,16 @@ var Builtin = []Theme{
 		Dim: "#616e88", Text: "#d8dee9", Ok: "#a3be8c", Warn: "#ebcb8b", Bad: "#bf616a",
 		SelBg: "#2e3440", SelFg: "#eceff4",
 	},
+	{
+		Name: "sakura", Accent: "#ff8ab3", Accent2: "#b392f0",
+		Dim: "#7a6b78", Text: "#e8e0e4", Ok: "#8fe388", Warn: "#f5c76b", Bad: "#ff6b81",
+		SelBg: "#33202b", SelFg: "#ffe9f2",
+	},
+	{
+		Name: "tinta", Accent: "#c9d1d9", Accent2: "#8b949e",
+		Dim: "#4d5560", Text: "#d5dbe2", Ok: "#9ad8a0", Warn: "#d8c07a", Bad: "#e08080",
+		SelBg: "#24292f", SelFg: "#f0f3f6",
+	},
 }
 
 // palettes is the registry: the built-ins plus anything the config adds.

@@ -106,3 +106,37 @@ func TestExpandHomeHandlesTilde(t *testing.T) {
 		}
 	}
 }
+
+func TestLoadThemesReadsPartialPalettesAndSkipsBrokenOnes(t *testing.T) {
+	theme.Reset()
+	defer theme.Reset()
+
+	dir := t.TempDir()
+	partial := `{"name":"mine","extends":"nord","accent":"#ff0000"}`
+	if err := os.WriteFile(filepath.Join(dir, "mine.json"), []byte(partial), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(dir, "broken.json"), []byte("{ nope"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+
+	palettes, issues := LoadThemes(dir)
+	if len(palettes) != 1 {
+		t.Fatalf("got %d palettes, want 1", len(palettes))
+	}
+	if len(issues) != 1 {
+		t.Errorf("the broken file should be reported, got %v", issues)
+	}
+
+	theme.Register(palettes[0])
+	got := theme.ByName("mine")
+	if got.Accent != "#ff0000" {
+		t.Errorf("accent = %q, want the override", got.Accent)
+	}
+	if got.Text != theme.ByName("nord").Text {
+		t.Errorf("text = %q, want it inherited from nord", got.Text)
+	}
+	if !theme.Exists("mine") {
+		t.Error("the registered palette should be in the cycle")
+	}
+}
