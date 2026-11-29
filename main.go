@@ -9,19 +9,23 @@ import (
 	"fmt"
 	"os"
 	"os/exec"
+	"path/filepath"
 	"strings"
 	"text/tabwriter"
 	"time"
 
 	tea "github.com/charmbracelet/bubbletea"
+	"github.com/charmbracelet/ssh"
+	"github.com/charmbracelet/wish"
+	wishtea "github.com/charmbracelet/wish/bubbletea"
 
-	"github.com/SyberFoxx/repos/internal/config"
-	"github.com/SyberFoxx/repos/internal/gitx"
-	"github.com/SyberFoxx/repos/internal/scan"
-	"github.com/SyberFoxx/repos/internal/ui"
+	"github.com/SyberFoxx/mira/internal/config"
+	"github.com/SyberFoxx/mira/internal/gitx"
+	"github.com/SyberFoxx/mira/internal/scan"
+	"github.com/SyberFoxx/mira/internal/ui"
 )
 
-const version = "0.1.0"
+const version = "1.0.0"
 
 func main() {
 	rootsFlag := flag.String("roots", "", "comma separated directories to scan, overriding the config")
@@ -29,10 +33,11 @@ func main() {
 	once := flag.Bool("once", false, "print a plain snapshot and exit")
 	asJSON := flag.Bool("json", false, "print the snapshot as JSON and exit")
 	showVersion := flag.Bool("version", false, "print the version and exit")
+	serve := flag.String("serve", "", "serve the panel over SSH on this address, for example 127.0.0.1:23234")
 	flag.Parse()
 
 	if *showVersion {
-		fmt.Println("repos", version)
+		fmt.Println("mira", version)
 		return
 	}
 
@@ -69,15 +74,22 @@ func main() {
 	ui.SetTheme(cfg.Theme)
 	ui.SetIcons(iconsEnabled(cfg.Icons))
 
-	model := ui.New(cfg.Roots, cfg.Ignore, cfgPath, func(name string) {
+	onTheme := func(name string) {
 		cfg.Theme = name
 		if err := config.Save(cfg); err != nil {
 			fmt.Fprintf(os.Stderr, "config: %v\n", err)
 		}
-	})
-	program := tea.NewProgram(model, tea.WithAltScreen())
+	}
+
+	if *serve != "" {
+		serveSSH(*serve, cfg, cfgPath, onTheme)
+		return
+	}
+
+	model := ui.New(cfg.Roots, cfg.Ignore, cfgPath, onTheme)
+	program := tea.NewProgram(model, tea.WithAltScreen(), tea.WithMouseCellMotion())
 	if _, err := program.Run(); err != nil {
-		fmt.Fprintf(os.Stderr, "repos: %v\n", err)
+		fmt.Fprintf(os.Stderr, "mira: %v\n", err)
 		os.Exit(1)
 	}
 }
@@ -180,4 +192,39 @@ func hasNerdFont() bool {
 		return false
 	}
 	return strings.Contains(strings.ToLower(string(out)), "nerd")
+}
+
+// serveSSH exposes the same panel over SSH. It binds to the loopback address
+// unless an explicit host is given, and it keeps the panel read-only.
+func serveSSH(addr string, cfg config.Config, cfgPath string, onTheme func(string)) {
+	if !strings.Contains(addr, ":") {
+		addr = "127.0.0.1:" + addr
+	}
+
+	hostKey, err := config.Path()
+	if err != nil {
+		fmt.Fprintf(os.Stderr, "config: %v\n", err)
+		return
+	}
+	hostKey = filepath.Join(filepath.Dir(hostKey), "ssh_host_ed25519")
+
+	handler := func(s ssh.Session) (tea.Model, []tea.ProgramOption) {
+		model := ui.New(cfg.Roots, cfg.Ignore, cfgPath, onTheme)
+		return model, []tea.ProgramOption{tea.WithAltScreen(), tea.WithMouseCellMotion()}
+	}
+
+	server, err := wish.NewServer(
+		wish.WithAddress(addr),
+		wish.WithHostKeyPath(hostKey),
+		wish.WithMiddleware(wishtea.Middleware(handler)),
+	)
+	if err != nil {
+		fmt.Fprintf(os.Stderr, "ssh: %v\n", err)
+		return
+	}
+
+	fmt.Printf("mira · serving over ssh on %s (host key %s)\n", addr, hostKey)
+	if err := server.ListenAndServe(); err != nil {
+		fmt.Fprintf(os.Stderr, "ssh: %v\n", err)
+	}
 }

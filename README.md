@@ -1,65 +1,98 @@
-# repos
+<div align="center">
 
-One screen for every git repository on this machine. Read-only by design: it
-shows branches, pending changes, history and activity, and it never stages,
-commits, pushes or resets anything.
+# mira
+
+**Every git repository on your machine, on one screen.**
+
+Read-only. Five tabs. A braille chart, a year calendar, a command palette,
+themes, and a diff you can read side by side.
+
+`mira` — from *mirá*, "look".
+
+</div>
 
 ```
-╭─ repos ──────────────────────────────────────────────╮╭─ downlink · Summary ──────────────────────────────╮
-│ Proyectos                                            ││ 1 Summary  2 Changes  3 History  4 Branches       │
-│ ▸ downlink      main    ↑3↓0   2●  ▂▄▆█▆▃▂▁          ││                                                   │
-│   mh-overlay    main    —      ·   ▁▁▂▁▁▁▁▁          ││ main  ·  ↑3 ahead                                │
-│   GERA-LINK     main    —      ·   ▂▂▁▁▂▁▁▁          ││ path        ~/Proyectos/downlink                  │
-│ ~                                                    ││ upstream    origin/main                           │
-│   gamehost      feat/…  —      ·   ▃▅▂▇▆▂▁▁          ││ last        1d ago · feat(diseno): el sistema…    │
-│ Documentos                                           ││                                                   │
-│   novela-repo   main    —      ·   ██▇▆▅▆▇█          ││ activity · last 12 weeks · peak 9 commits         │
-╰──────────────────────────────────────────────────────╯│       ▂▄▆█▆▃▂▁                                   │
-                                                        │ heatmap · last 84 days                            │
-                                                        │  ░▒▓█▓▒░░░▒▓                                      │
-╰──────────────────────────────────────────────────────╯
- ↑↓ repo · 1-4 tabs · J/K file · ctrl+d/u scroll · r rescan · q quit
+╭─ mira ─────────────────────────────────────────────╮╭─ downlink · Summary ──────────────────────────────╮
+│ Proyectos                                          ││ 1 Summary  2 Changes  3 History  4 Branches  5 …  │
+│ ▸ downlink   main   ↑3↓0  2●  ▁▁▁▁█▃▁▁▁▁▅           ││                                                   │
+│   mh-overlay main   ok    ·   ▁▁▁▁▁▁▁▁▁█▁           ││ main  ·  ↑3 ahead                                 │
+│   nerea      main   ok    ·   ▁▁▁▁▁▁▁▁▁▁█           ││ path        ~/Proyectos/downlink                  │
+│ ~                                                  ││ upstream    origin/main                           │
+│   gamehost   feat/… ok    ·   ▁▁▁▁▁▁▁█▂▃▁           ││ last        1d ago · feat(diseno): el sistema…    │
+│ Documentos                                         ││                                                   │
+│   novela     main   ok    ·   ▁▁▁▁▁▁▁▁▁▂▁           ││ activity · 71 commits this year · peak 45 a week  │
+╰────────────────────────────────────────────────────╯│  this week ▰▰▰▰▰▰▰▱▱▱▱▱▱▱▱▱                        │
+                                                     │            ⢸⣿⣿⣧⣠⣾⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿   ⢸⣿⣿⣶⣄    │
+                                                     │            ⢸⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿   ⢸⣿⣿⣿⣿⣿   │
+                                                     │ Nov  Jan Feb Mar Apr May Jun Jul Aug Sep Oct Nov  │
+                                                     │ ····································▒······       │
+                                                     │ ·································█··░······       │
+                                                     ╰───────────────────────────────────────────────────╯
+ ↑↓ repo · 1-5 tabs · J/K file · ctrl+d/u scroll · / filter · ctrl+k commands · y copy · t theme · q quit
 ```
 
-## Look and feel
+## What it does
 
-Five palettes ship with the binary — `starlight`, `catppuccin`, `tokyonight`,
-`gruvbox` and `nord` — and `t` cycles through them, saving the choice to the
-config. The focused pane gets a gradient border in the palette's accent pair.
+`mira` walks the directories you configure, finds every git repository — a
+plain checkout, a worktree or a submodule — and reads it without writing a
+single byte.
 
-Nerd Font glyphs are used for the summary labels. `icons` is `auto` by
-default: the panel asks fontconfig whether a Nerd Font is installed and falls
-back to plain text when it is not, so a stock terminal never shows boxes.
-
-The activity view is a **braille area chart** (2x4 sub-cells per character,
-52 weeks) next to a **365-day contribution calendar**, both built from the
-same one-year `git log` call.
-
-## What it shows
-
-- **Summary** — branch, upstream, ahead/behind, last commit, a 52-week
-  braille chart, a 365-day contribution calendar, a this-week gauge and a
-  stacked bar showing the weight of every kind of pending change.
-- **Changes** — every changed file with its status and `+/-` counts, plus the
-  unified diff of the selected file.
+- **Summary** — branch, upstream, ahead/behind, last commit, a 52-week braille
+  area chart, a 365-day contribution calendar, a this-week gauge and a stacked
+  bar with the weight of every kind of pending change.
+- **Changes** — every changed file with status and `+/-`, and its diff.
+  Wide panes get a **side-by-side view** with the real edit underlined.
 - **History** — the last 40 commits with author and relative date.
-- **Branches** — every local branch, its upstream, its last commit.
+- **Branches** — every local branch, its upstream and its last commit.
+- **Readme** — the repository README rendered as markdown, inside the panel.
+
+## Keys
+
+| Key | Action |
+|---|---|
+| `↑ ↓ j k` | previous / next repository |
+| `1`–`5` | Summary · Changes · History · Branches · Readme |
+| `tab` / `shift+tab` | cycle tabs |
+| `J` `K` | previous / next file |
+| `ctrl+d` / `ctrl+u` | scroll the diff or the readme |
+| `/` | filter repositories (fuzzy) |
+| `ctrl+k` | command palette |
+| `y` | copy path, branch or hash to the clipboard |
+| `o` | open the repository directory |
+| `s` | cycle side-by-side diff: auto · off · on |
+| `t` | next colour palette (saved to the config) |
+| `r` | rescan everything |
+| `?` | the key map |
+| `q` | quit |
+| mouse | wheel scrolls, click selects a repository |
 
 ## Install
 
 ```sh
-make install          # builds and copies to ~/.local/bin/repos
-repos                 # draw the panel
-repos --once          # plain snapshot, no TUI (useful for scripts)
-repos --json          # the same snapshot as JSON
+git clone https://github.com/SyberFoxx/mira
+cd mira
+make install          # builds and copies to ~/.local/bin/mira
+mira
 ```
 
-Requires Go 1.24+ to build. The binary has no runtime dependencies beyond
-`git`.
+Requires Go 1.24+ to build. At runtime the only dependency is `git`.
+
+## Other modes
+
+```sh
+mira                  # the panel
+mira --once           # plain table, no TUI
+mira --json           # the same snapshot as JSON
+mira --roots /mnt/x   # scan another directory
+mira --serve 23234    # serve the panel over SSH on 127.0.0.1:23234
+```
+
+`--serve` uses its own host key at `~/.config/mira/ssh_host_ed25519` and binds
+to the loopback address unless you give an explicit host.
 
 ## Configuration
 
-Written on first run to `~/.config/repos/config.json`:
+Written on first run to `~/.config/mira/config.json`:
 
 ```json
 {
@@ -70,24 +103,22 @@ Written on first run to `~/.config/repos/config.json`:
 }
 ```
 
-Add a directory to `roots` to scan it too, for example an external drive. Any
-directory name in `ignore` is never entered, so a package cache full of
-`.git` files cannot slow the scan down.
-
-A directory is reported when it contains `.git` as a directory **or** as a
-file, so worktrees and submodule checkouts are found too. A repository is
-never descended into, so a vendored checkout inside another repository is
-counted once.
+- `roots` — where to look. Add an external drive here.
+- `ignore` — directory names never entered, so a package cache full of `.git`
+  files cannot slow the scan down.
+- `theme` — `starlight`, `catppuccin`, `tokyonight`, `gruvbox` or `nord`.
+- `icons` — `auto` asks fontconfig whether a Nerd Font is installed and falls
+  back to plain text, so a stock terminal never shows boxes.
 
 ## Why read-only
 
-The panel answers "what is happening in my repositories". It does not answer
-"change something". Every write operation in git has a failure mode that is
-silent and destructive — a `reset --hard`, a stray `checkout --`, a force
-push — and a bug in this tool would be a bug over your own work.
+Every write in git has a failure mode that is silent and destructive: a
+`reset --hard`, a stray `checkout --`, a force push. A bug in a panel you
+built yourself, over your own repositories, is not a class of bug worth
+inviting.
 
-For the surgery, use a tool that is battle-tested: `lazygit`, `gita` or plain
-`git`. This panel composes with them instead of reimplementing them.
+So `mira` reports; the surgery stays in `lazygit`, `gita` or plain `git`. The
+only file it ever writes is its own configuration.
 
 ## Tests
 
@@ -95,5 +126,12 @@ For the surgery, use a tool that is battle-tested: `lazygit`, `gita` or plain
 go test ./...
 ```
 
-Discovery and the `git status --porcelain=v2` parser are covered; they are the
-two places where a silent mistake would misreport your repositories.
+Discovery, the `git status --porcelain=v2` parser, week and day bucketing,
+fuzzy ranking, the diff pairing, every chart, every palette and the exact
+width of every rendered line are covered. The layout tests assert that no pane
+ever wraps: a single column of drift shows up as a failure, not as a crooked
+box.
+
+## License
+
+MIT

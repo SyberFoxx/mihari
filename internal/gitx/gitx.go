@@ -229,6 +229,17 @@ func (s *State) LoadNumstat() {
 	}
 }
 
+// Readme returns the first README found in the repository root.
+func Readme(repoPath string) string {
+	for _, name := range []string{"README.md", "readme.md", "Readme.md", "README.markdown", "README"} {
+		data, err := os.ReadFile(filepath.Join(repoPath, name))
+		if err == nil {
+			return string(data)
+		}
+	}
+	return ""
+}
+
 // Diff returns the unified diff of one file, tracked or untracked.
 func Diff(repoPath, file string, untracked bool) string {
 	if untracked {

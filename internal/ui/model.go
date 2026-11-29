@@ -3,13 +3,20 @@
 package ui
 
 import (
+	"fmt"
+	"os/exec"
+	"sort"
+	"strings"
 	"time"
+	"unicode"
 
+	"github.com/atotto/clipboard"
+	"github.com/charmbracelet/bubbles/spinner"
 	tea "github.com/charmbracelet/bubbletea"
 
-	"github.com/SyberFoxx/repos/internal/gitx"
-	"github.com/SyberFoxx/repos/internal/scan"
-	"github.com/SyberFoxx/repos/internal/theme"
+	"github.com/SyberFoxx/mira/internal/gitx"
+	"github.com/SyberFoxx/mira/internal/scan"
+	"github.com/SyberFoxx/mira/internal/theme"
 )
 
 type tabID int
@@ -19,10 +26,20 @@ const (
 	tabChanges
 	tabHistory
 	tabBranches
+	tabReadme
 	tabCount
 )
 
-var tabNames = [tabCount]string{"Summary", "Changes", "History", "Branches"}
+var tabNames = [tabCount]string{"Summary", "Changes", "History", "Branches", "Readme"}
+
+// mode is which surface owns the keyboard.
+type mode int
+
+const (
+	modeNormal mode = iota
+	modeFilter
+	modePalette
+)
 
 type loadedMsg struct {
 	states   []gitx.State
@@ -41,6 +58,13 @@ type diffMsg struct {
 	body string
 }
 
+type readmeMsg struct {
+	idx  int
+	text string
+}
+
+type toastExpiredMsg struct{}
+
 // Model is the Bubble Tea model of the panel.
 type Model struct {
 	states   []gitx.State
@@ -56,13 +80,28 @@ type Model struct {
 	diffOffset int
 	diffBody   string
 	diffFor    string
+	diffSide   int // 0 auto, 1 on, 2 off
+
+	readmeText   string
+	readmeFor    string
+	readmeOffset int
 
 	w, h      int
 	loading   bool
 	help      bool
 	fetchedAt time.Time
 
-	onTheme func(string)
+	mode     mode
+	query    string
+	palQuery string
+	palette  int
+
+	toast     string
+	toastWarn bool
+
+	spinner   spinner.Model
+	onTheme   func(string)
+	onRefresh func()
 }
 
 // New builds the model from the configured roots.
@@ -73,12 +112,13 @@ func New(roots, ignore []string, cfgPath string, onTheme func(string)) Model {
 		cfgPath: cfgPath,
 		tab:     tabSummary,
 		loading: true,
+		spinner: spinner.New(spinner.WithSpinner(spinner.Dot)),
 		onTheme: onTheme,
 	}
 }
 
 // Init starts the first scan.
-func (m Model) Init() tea.Cmd { return m.fetch() }
+func (m Model) Init() tea.Cmd { return tea.Batch(m.fetch(), m.spinner.Tick) }
 
 func (m Model) fetch() tea.Cmd {
 	roots := append([]string(nil), m.roots...)
@@ -118,6 +158,34 @@ func (m Model) loadDiff(idx int) tea.Cmd {
 	}
 }
 
+func (m Model) loadReadme(idx int) tea.Cmd {
+	if idx < 0 || idx >= len(m.states) {
+		return nil
+	}
+	st := m.states[idx]
+	width := m.readmeWidth()
+	if m.readmeFor == st.Path && m.readmeText != "" {
+		return nil
+	}
+	return func() tea.Msg {
+		return readmeMsg{idx: idx, text: renderReadme(gitx.Readme(st.Path), width)}
+	}
+}
+
+func (m Model) readmeWidth() int {
+	right := m.w - listWidth
+	if rest := m.w - listWidth; rest < 40 {
+		right = max(40, m.w-30)
+	}
+	return max(20, right-4)
+}
+
+func (m Model) toastCmd(text string, warn bool) (Model, tea.Cmd) {
+	m.toast = text
+	m.toastWarn = warn
+	return m, tea.Tick(2800*time.Millisecond, func(time.Time) tea.Msg { return toastExpiredMsg{} })
+}
+
 // Update routes messages. It is the only place the model changes.
 func (m Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 	switch msg := msg.(type) {
@@ -125,15 +193,33 @@ func (m Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		m.w, m.h = msg.Width, msg.Height
 		return m, nil
 
+	case spinner.TickMsg:
+		var cmd tea.Cmd
+		m.spinner, cmd = m.spinner.Update(msg)
+		return m, cmd
+
+	case toastExpiredMsg:
+		m.toast = ""
+		return m, nil
+
 	case loadedMsg:
 		m.states = msg.states
 		m.warnings = msg.warnings
 		m.fetchedAt = msg.at
 		m.loading = false
-		m.sel = clamp(m.sel, 0, max(0, len(m.states)-1))
+		visible := m.visible()
+		if len(visible) > 0 {
+			m.sel = visible[0]
+		} else {
+			m.sel = clamp(m.sel, 0, max(0, len(m.states)-1))
+		}
 		m.fileSel, m.diffOffset, m.diffBody, m.diffFor = 0, 0, "", ""
+		m.readmeText, m.readmeFor, m.readmeOffset = "", "", 0
 		if len(m.states) == 0 {
 			return m, nil
+		}
+		if m.tab == tabReadme {
+			return m, tea.Batch(m.loadDetails(m.sel), m.loadReadme(m.sel))
 		}
 		return m, tea.Batch(m.loadDetails(m.sel), m.loadDiff(m.sel))
 
@@ -149,6 +235,17 @@ func (m Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		}
 		return m, nil
 
+	case readmeMsg:
+		if msg.idx == m.sel {
+			m.readmeFor = m.states[msg.idx].Path
+			m.readmeText = msg.text
+			m.readmeOffset = 0
+		}
+		return m, nil
+
+	case tea.MouseMsg:
+		return m.handleMouse(msg)
+
 	case tea.KeyMsg:
 		return m.handleKey(msg)
 	}
@@ -156,6 +253,13 @@ func (m Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 }
 
 func (m Model) handleKey(key tea.KeyMsg) (tea.Model, tea.Cmd) {
+	switch m.mode {
+	case modeFilter:
+		return m.handleFilterKey(key)
+	case modePalette:
+		return m.handlePaletteKey(key)
+	}
+
 	switch key.String() {
 	case "q", "ctrl+c":
 		if m.help {
@@ -169,12 +273,14 @@ func (m Model) handleKey(key tea.KeyMsg) (tea.Model, tea.Cmd) {
 		return m, nil
 
 	case "esc":
-		m.help = false
+		if m.help {
+			m.help = false
+		}
+		if m.query != "" {
+			m.query = ""
+			m.sel = m.firstVisible()
+		}
 		return m, nil
-
-	case "r":
-		m.loading = true
-		return m, m.fetch()
 
 	case "t":
 		next := theme.Next(Current.Name)
@@ -182,85 +288,491 @@ func (m Model) handleKey(key tea.KeyMsg) (tea.Model, tea.Cmd) {
 		if m.onTheme != nil {
 			m.onTheme(next.Name)
 		}
+		return m.toastCmd("palette · "+next.Name, false)
+
+	case "/":
+		m.mode = modeFilter
+		m.query = ""
 		return m, nil
 
+	case "ctrl+k":
+		m.mode = modePalette
+		m.palQuery = ""
+		m.palette = 0
+		return m, nil
+
+	case "r":
+		m.loading = true
+		return m, tea.Batch(m.fetch(), m.spinner.Tick)
+
 	case "up", "k", "left", "h":
-		if m.sel > 0 {
-			return m.selectRepo(m.sel - 1)
-		}
+		return m.moveRepo(-1)
 
 	case "down", "j", "right", "l":
-		if m.sel < len(m.states)-1 {
-			return m.selectRepo(m.sel + 1)
-		}
+		return m.moveRepo(+1)
 
-	case "1", "2", "3", "4":
-		m.tab = tabID(int(key.String()[0]-'0') - 1)
-		m.diffOffset = 0
-		return m, m.onTabEntered()
+	case "1", "2", "3", "4", "5":
+		return m.setTab(tabID(int(key.String()[0]-'0') - 1))
 
 	case "tab":
-		m.tab = (m.tab + 1) % tabCount
-		m.diffOffset = 0
-		return m, m.onTabEntered()
+		return m.setTab((m.tab + 1) % tabCount)
 
 	case "shift+tab":
-		m.tab = (m.tab + tabCount - 1) % tabCount
-		m.diffOffset = 0
-		return m, m.onTabEntered()
+		return m.setTab((m.tab + tabCount - 1) % tabCount)
 
 	case "J":
-		if m.tab == tabChanges && len(m.states) > 0 {
-			if m.fileSel < len(m.states[m.sel].Files)-1 {
-				m.fileSel++
-				m.diffOffset = 0
-				return m, m.loadDiff(m.sel)
-			}
+		if m.tab == tabChanges && len(m.states) > 0 && m.fileSel < len(m.states[m.sel].Files)-1 {
+			m.fileSel++
+			m.diffOffset = 0
+			return m, m.loadDiff(m.sel)
 		}
 
 	case "K":
-		if m.tab == tabChanges && len(m.states) > 0 {
-			if m.fileSel > 0 {
-				m.fileSel--
-				m.diffOffset = 0
-				return m, m.loadDiff(m.sel)
-			}
+		if m.tab == tabChanges && len(m.states) > 0 && m.fileSel > 0 {
+			m.fileSel--
+			m.diffOffset = 0
+			return m, m.loadDiff(m.sel)
 		}
 
 	case "ctrl+d", "pgdown":
-		m.diffOffset += 12
+		m.scroll(+12)
 
 	case "ctrl+u", "pgup":
-		m.diffOffset = max(0, m.diffOffset-12)
+		m.scroll(-12)
 
 	case "g":
-		m.diffOffset = 0
+		m.scrollReset()
 
 	case "G":
-		m.diffOffset = 1 << 20
+		m.scrollEnd()
+
+	case "y":
+		return m.yank()
+
+	case "o":
+		return m.openRepo()
+
+	case "s":
+		if m.diffSide == 0 {
+			m.diffSide = 2
+		} else if m.diffSide == 2 {
+			m.diffSide = 1
+		} else {
+			m.diffSide = 0
+		}
+		return m.toastCmd("diff side-by-side · "+m.diffSideLabel(), false)
 	}
 	return m, nil
 }
 
+func (m Model) handleFilterKey(key tea.KeyMsg) (tea.Model, tea.Cmd) {
+	switch key.Type {
+	case tea.KeyEsc:
+		m.mode = modeNormal
+		m.query = ""
+		m.sel = m.firstVisible()
+		return m, nil
+	case tea.KeyEnter:
+		m.mode = modeNormal
+		return m, nil
+	case tea.KeyBackspace:
+		if m.query != "" {
+			r := []rune(m.query)
+			m.query = string(r[:len(r)-1])
+			if visible := m.visible(); len(visible) > 0 {
+				m.sel = visible[0]
+			}
+		}
+		return m, nil
+	case tea.KeyCtrlU:
+		m.query = ""
+		m.sel = m.firstVisible()
+		return m, nil
+	case tea.KeyRunes, tea.KeySpace:
+		if key.Type == tea.KeySpace {
+			m.query += " "
+		} else {
+			m.query += string(key.Runes)
+		}
+		if visible := m.visible(); len(visible) > 0 {
+			m.sel = visible[0]
+		}
+		return m, nil
+	}
+	return m, nil
+}
+
+func (m Model) handlePaletteKey(key tea.KeyMsg) (tea.Model, tea.Cmd) {
+	items := m.paletteMatches()
+	switch key.Type {
+	case tea.KeyEsc:
+		m.mode = modeNormal
+		m.query = ""
+		return m, nil
+	case tea.KeyEnter:
+		if len(items) == 0 {
+			m.mode = modeNormal
+			return m, nil
+		}
+		action := items[clamp(m.palette, 0, len(items)-1)]
+		m.mode = modeNormal
+		m.query = ""
+		return m.runAction(action)
+	case tea.KeyBackspace:
+		if m.query != "" {
+			r := []rune(m.query)
+			m.query = string(r[:len(r)-1])
+			m.palette = 0
+		}
+		return m, nil
+	case tea.KeyUp:
+		m.palette = max(0, m.palette-1)
+		return m, nil
+	case tea.KeyDown:
+		m.palette = min(max(0, len(items)-1), m.palette+1)
+		return m, nil
+	case tea.KeyRunes, tea.KeySpace:
+		if key.Type == tea.KeySpace {
+			m.palQuery += " "
+		} else {
+			m.palQuery += string(key.Runes)
+		}
+		m.palette = 0
+		return m, nil
+	}
+	return m, nil
+}
+
+func (m Model) handleMouse(msg tea.MouseMsg) (tea.Model, tea.Cmd) {
+	switch msg.Button {
+	case tea.MouseButtonWheelUp:
+		if m.tab == tabChanges || m.tab == tabReadme {
+			m.scroll(-3)
+			return m, nil
+		}
+		return m.moveRepo(-1)
+	case tea.MouseButtonWheelDown:
+		if m.tab == tabChanges || m.tab == tabReadme {
+			m.scroll(+3)
+			return m, nil
+		}
+		return m.moveRepo(+1)
+	case tea.MouseButtonLeft:
+		if msg.Action != tea.MouseActionPress {
+			return m, nil
+		}
+		if idx, ok := m.repoAtRow(msg.Y); ok {
+			return m.selectRepo(idx)
+		}
+	}
+	return m, nil
+}
+
+// repoAtRow maps a terminal row to a repository index in the list.
+func (m Model) repoAtRow(row int) (int, bool) {
+	if row < 2 || len(m.states) == 0 {
+		return 0, false
+	}
+	// The list starts under the header; one line per repository, plus a group
+	// line, plus a blank line between groups.
+	y := 2
+	group := ""
+	var visible []int
+	for i := range m.states {
+		if !m.matches(i) {
+			continue
+		}
+		visible = append(visible, i)
+	}
+	for _, idx := range visible {
+		st := m.states[idx]
+		if st.Group != group {
+			group = st.Group
+			if y > 2 {
+				y++
+			}
+			y++
+		}
+		if y == row {
+			return idx, true
+		}
+		y++
+	}
+	return 0, false
+}
+
+func (m Model) moveRepo(delta int) (tea.Model, tea.Cmd) {
+	visible := m.visible()
+	if len(visible) == 0 {
+		return m, nil
+	}
+	pos := 0
+	for i, idx := range visible {
+		if idx == m.sel {
+			pos = i
+		}
+	}
+	pos = clamp(pos+delta, 0, len(visible)-1)
+	return m.selectRepo(visible[pos])
+}
+
 func (m Model) selectRepo(idx int) (tea.Model, tea.Cmd) {
+	if idx == m.sel {
+		return m, nil
+	}
 	m.sel = idx
 	m.fileSel = 0
 	m.diffOffset = 0
 	m.diffBody = ""
 	m.diffFor = ""
-	return m, tea.Batch(m.loadDetails(idx), m.loadDiff(idx))
+	m.readmeOffset = 0
+	return m, tea.Batch(m.loadDetails(idx), m.loadDiff(idx), m.loadReadme(idx))
 }
 
-func (m Model) onTabEntered() tea.Cmd {
-	switch m.tab {
+func (m Model) setTab(tab tabID) (tea.Model, tea.Cmd) {
+	m.tab = tab
+	m.diffOffset = 0
+	m.readmeOffset = 0
+	switch tab {
 	case tabChanges:
-		return m.loadDiff(m.sel)
+		return m, m.loadDiff(m.sel)
 	case tabBranches:
 		if len(m.states) > 0 && len(m.states[m.sel].Branches) == 0 {
-			return m.loadDetails(m.sel)
+			return m, m.loadDetails(m.sel)
+		}
+	case tabReadme:
+		return m, m.loadReadme(m.sel)
+	}
+	return m, nil
+}
+
+func (m *Model) scroll(delta int) {
+	if m.tab == tabReadme {
+		m.readmeOffset = max(0, m.readmeOffset+delta)
+		return
+	}
+	m.diffOffset = max(0, m.diffOffset+delta)
+}
+
+func (m *Model) scrollReset() {
+	m.diffOffset = 0
+	m.readmeOffset = 0
+}
+
+func (m *Model) scrollEnd() {
+	m.diffOffset = 1 << 20
+	m.readmeOffset = 1 << 20
+}
+
+func (m Model) diffSideLabel() string {
+	switch m.diffSide {
+	case 1:
+		return "on"
+	case 2:
+		return "off"
+	}
+	return "auto"
+}
+
+func (m Model) yank() (tea.Model, tea.Cmd) {
+	if len(m.states) == 0 {
+		return m, nil
+	}
+	st := m.states[m.sel]
+
+	var payload, label string
+	switch m.tab {
+	case tabChanges:
+		if len(st.Files) > 0 {
+			payload = st.Files[clamp(m.fileSel, 0, len(st.Files)-1)].Path
+			label = "file path"
+		}
+	case tabHistory:
+		if len(st.Recent) > 0 {
+			payload = st.Recent[0].Hash
+			label = "commit hash"
+		}
+	case tabBranches:
+		payload = st.Branch
+		label = "branch"
+	default:
+		payload = st.Path
+		label = "repository path"
+	}
+
+	if payload == "" {
+		return m.toastCmd("nothing to copy here", true)
+	}
+	if err := clipboard.WriteAll(payload); err != nil {
+		return m.toastCmd("clipboard unavailable: "+err.Error(), true)
+	}
+	return m.toastCmd(label+" copied", false)
+}
+
+func (m Model) openRepo() (tea.Model, tea.Cmd) {
+	if len(m.states) == 0 {
+		return m, nil
+	}
+	path := m.states[m.sel].Path
+	return m, func() tea.Msg {
+		if err := exec.Command("xdg-open", path).Start(); err != nil {
+			return toastExpiredMsg{}
+		}
+		return toastExpiredMsg{}
+	}
+}
+
+// paletteActions is every command the palette offers.
+var paletteActions = []string{
+	"Rescan repositories",
+	"Next colour palette",
+	"Go to Summary",
+	"Go to Changes",
+	"Go to History",
+	"Go to Branches",
+	"Go to Readme",
+	"Toggle side-by-side diff",
+	"Copy repository path",
+	"Copy current branch",
+	"Clear filter",
+	"Quit",
+}
+
+func (m Model) paletteMatches() []string {
+	if m.palQuery == "" {
+		return paletteActions
+	}
+	type ranked struct {
+		name  string
+		score int
+	}
+	var hits []ranked
+	for _, action := range paletteActions {
+		if score := fuzzyMatch(m.palQuery, action); score > 0 {
+			hits = append(hits, ranked{action, score})
 		}
 	}
-	return nil
+	sort.SliceStable(hits, func(i, j int) bool { return hits[i].score > hits[j].score })
+
+	out := make([]string, len(hits))
+	for i, hit := range hits {
+		out[i] = hit.name
+	}
+	return out
+}
+
+func (m Model) runAction(action string) (tea.Model, tea.Cmd) {
+	switch action {
+	case "Rescan repositories":
+		m.loading = true
+		return m, tea.Batch(m.fetch(), m.spinner.Tick)
+	case "Next colour palette":
+		next := theme.Next(Current.Name)
+		setTheme(next)
+		if m.onTheme != nil {
+			m.onTheme(next.Name)
+		}
+		return m.toastCmd("palette · "+next.Name, false)
+	case "Go to Summary":
+		return m.setTab(tabSummary)
+	case "Go to Changes":
+		return m.setTab(tabChanges)
+	case "Go to History":
+		return m.setTab(tabHistory)
+	case "Go to Branches":
+		return m.setTab(tabBranches)
+	case "Go to Readme":
+		return m.setTab(tabReadme)
+	case "Toggle side-by-side diff":
+		if m.diffSide == 0 {
+			m.diffSide = 1
+		} else {
+			m.diffSide = 0
+		}
+		return m.toastCmd("diff side-by-side · "+m.diffSideLabel(), false)
+	case "Copy repository path":
+		return m.yank()
+	case "Copy current branch":
+		if len(m.states) == 0 {
+			return m, nil
+		}
+		if err := clipboard.WriteAll(m.states[m.sel].Branch); err != nil {
+			return m.toastCmd("clipboard unavailable: "+err.Error(), true)
+		}
+		return m.toastCmd("branch copied", false)
+	case "Clear filter":
+		m.query = ""
+		m.sel = m.firstVisible()
+		return m, nil
+	case "Quit":
+		return m, tea.Quit
+	}
+	return m, nil
+}
+
+func (m Model) firstVisible() int {
+	if visible := m.visible(); len(visible) > 0 {
+		return visible[0]
+	}
+	return 0
+}
+
+// matches reports whether a repository passes the current filter.
+func (m Model) matches(idx int) bool {
+	if m.query == "" {
+		return true
+	}
+	if idx < 0 || idx >= len(m.states) {
+		return false
+	}
+	st := m.states[idx]
+	return fuzzyMatch(m.query, st.Name) > 0 || fuzzyMatch(m.query, st.Path) > 0
+}
+
+func (m Model) visible() []int {
+	out := make([]int, 0, len(m.states))
+	for i := range m.states {
+		if m.matches(i) {
+			out = append(out, i)
+		}
+	}
+	return out
+}
+
+// fuzzyMatch scores a subsequence match, 0 when the query does not fit.
+// A match at word starts and contiguous runs scores higher.
+func fuzzyMatch(query, target string) int {
+	q := []rune(strings.ToLower(query))
+	if len(q) == 0 {
+		return 1
+	}
+	t := []rune(strings.ToLower(target))
+
+	score, qi, prev := 0, 0, -2
+	for ti := 0; ti < len(t) && qi < len(q); ti++ {
+		if t[ti] != q[qi] {
+			continue
+		}
+		score += 2
+		if ti == prev+1 {
+			score += 3
+		} else if prev >= 0 {
+			// Every skipped character makes the match less of a match.
+			score -= min(3, ti-prev-1)
+		}
+		if ti == 0 || t[ti-1] == '/' || t[ti-1] == '-' || t[ti-1] == '_' {
+			score += 4
+		}
+		if unicode.ToUpper([]rune(target)[ti]) == []rune(target)[ti] {
+			score++
+		}
+		prev = ti
+		qi++
+	}
+	if qi < len(q) {
+		return 0
+	}
+	return score
 }
 
 func copyState(st gitx.State) gitx.State {
@@ -275,3 +787,5 @@ func copyState(st gitx.State) gitx.State {
 func clamp(v, low, high int) int {
 	return min(max(v, low), high)
 }
+
+var _ = fmt.Sprintf

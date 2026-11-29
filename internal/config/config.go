@@ -37,7 +37,7 @@ func Path() (string, error) {
 	if err != nil {
 		return "", err
 	}
-	return filepath.Join(dir, "repos", "config.json"), nil
+	return filepath.Join(dir, "mira", "config.json"), nil
 }
 
 // Load reads the config, writing the defaults out when the file is missing.

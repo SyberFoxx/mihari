@@ -9,8 +9,8 @@ import (
 
 	"github.com/charmbracelet/lipgloss"
 
-	"github.com/SyberFoxx/repos/internal/gitx"
-	"github.com/SyberFoxx/repos/internal/theme"
+	"github.com/SyberFoxx/mira/internal/gitx"
+	"github.com/SyberFoxx/mira/internal/theme"
 )
 
 var (
@@ -120,7 +120,23 @@ func (m Model) View() string {
 		)
 	}
 
-	return m.header() + "\n" + body + "\n" + m.footer()
+	bodyLines := strings.Split(body, "\n")
+	if m.mode == modePalette {
+		box := m.paletteBox()
+		boxWidth := visibleWidth(box[0])
+		x := max(0, (m.w-boxWidth)/2)
+		y := max(0, (len(bodyLines)-len(box))/2)
+		bodyLines = composeAt(bodyLines, box, x, y, m.w)
+	}
+	if m.toast != "" {
+		box := m.toastBox()
+		boxWidth := visibleWidth(box[0])
+		x := max(0, m.w-boxWidth-1)
+		y := max(0, len(bodyLines)-2)
+		bodyLines = composeAt(bodyLines, box, x, y, m.w)
+	}
+
+	return m.header() + "\n" + strings.Join(bodyLines, "\n") + "\n" + m.footer()
 }
 
 func (m Model) header() string {
@@ -138,13 +154,13 @@ func (m Model) header() string {
 		}
 	}
 
-	left := gradient("repos", gradFrom, gradTo) + "  " + stDim.Render(fmt.Sprintf(
+	left := gradient("mira", gradFrom, gradTo) + "  " + stDim.Render(fmt.Sprintf(
 		"%d repos · %d changed files · %d unpushed · %d idle >7d",
 		len(m.states), changed, ahead, idle))
 
 	right := ""
 	if m.loading {
-		right = stAccent.Render("scanning…")
+		right = stAccent.Render(m.spinner.View() + " scanning…")
 	} else if !m.fetchedAt.IsZero() {
 		right = stDim.Render("scanned " + m.fetchedAt.Format("15:04:05"))
 	}
@@ -161,7 +177,13 @@ func (m Model) leftPane(w, h int) string {
 	var lines []string
 	group := ""
 
-	for i, st := range m.states {
+	visible := m.visible()
+	if len(visible) == 0 {
+		lines = append(lines, "", stDim.Render("  no repository matches"))
+	}
+
+	for _, i := range visible {
+		st := m.states[i]
 		if st.Group != group {
 			group = st.Group
 			if len(lines) > 0 {
@@ -180,7 +202,19 @@ func (m Model) leftPane(w, h int) string {
 	if len(lines) == 0 {
 		lines = []string{"", stDim.Render(" scanning…")}
 	}
-	return frame("repos", lines, w, h, false)
+
+	title := "mira"
+	switch m.mode {
+	case modeFilter:
+		title = "mira · /" + m.query + "▏"
+	case modePalette:
+		title = "mira"
+	default:
+		if m.query != "" {
+			title = "mira · /" + m.query
+		}
+	}
+	return frame(title, lines, w, h, false)
 }
 
 // row is one repository row, already fitted to its columns.
@@ -271,7 +305,7 @@ func (m Model) rightPane(w, h int) string {
 		for _, warning := range m.warnings {
 			lines = append(lines, stWarn.Render("  warning: "+warning))
 		}
-		return frame("repos", lines, w, h, true)
+		return frame("mira", lines, w, h, true)
 	}
 
 	st := m.states[m.sel]
@@ -288,6 +322,8 @@ func (m Model) rightPane(w, h int) string {
 		body = m.historyLines(st)
 	case tabBranches:
 		body = m.branchesLines(st)
+	case tabReadme:
+		body = readmeLines(m.readmeText, innerH-2, m.readmeOffset)
 	}
 
 	lines := append([]string{m.tabBar(), ""}, body...)
@@ -531,15 +567,24 @@ func (m Model) changesLines(st gitx.State, inner, avail int) []string {
 
 	lines = append(lines, " "+stDim.Render("diff · "+m.diffFor))
 
-	diffLines := strings.Split(m.diffBody, "\n")
-	height := max(3, avail-len(lines))
-	offset := clamp(m.diffOffset, 0, max(0, len(diffLines)-height))
-
-	for _, raw := range diffLines[offset:min(len(diffLines), offset+height)] {
-		lines = append(lines, " "+diffLine(raw))
+	var rows []string
+	if m.diffSide == 1 || (m.diffSide == 0 && inner >= 100) {
+		rows = sideBySide(m.diffBody, max(30, inner-2))
 	}
-	if len(diffLines) > offset+height {
-		lines = append(lines, stDim.Render(fmt.Sprintf("  … %d more lines · ctrl+d", len(diffLines)-(offset+height))))
+	if len(rows) == 0 {
+		for _, raw := range strings.Split(m.diffBody, "\n") {
+			rows = append(rows, diffLine(raw))
+		}
+	}
+
+	height := max(3, avail-len(lines))
+	offset := clamp(m.diffOffset, 0, max(0, len(rows)-height))
+
+	for _, row := range rows[offset:min(len(rows), offset+height)] {
+		lines = append(lines, " "+row)
+	}
+	if len(rows) > offset+height {
+		lines = append(lines, stDim.Render(fmt.Sprintf("  … %d more lines · ctrl+d", len(rows)-(offset+height))))
 	}
 	return lines
 }
@@ -560,7 +605,13 @@ func diffLine(line string) string {
 }
 
 func (m Model) footer() string {
-	keys := "↑↓ repo · 1-4 tabs · J/K file · ctrl+d/u scroll · r rescan · t theme · ? keys · q quit"
+	keys := "↑↓ repo · 1-5 tabs · J/K file · ctrl+d/u scroll · / filter · ctrl+k commands · y copy · t theme · q quit"
+	switch m.mode {
+	case modeFilter:
+		keys = "/ " + m.query + "▏  enter keeps · esc clears"
+	case modePalette:
+		keys = "↑↓ move · enter runs · esc closes"
+	}
 	line := stDim.Render(" " + keys)
 
 	if m.loading {
