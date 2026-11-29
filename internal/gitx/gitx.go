@@ -316,6 +316,34 @@ func (s *State) loadStashes() {
 	s.Stashes = stashes
 }
 
+// RemoteBranches lists the branches that exist on origin.
+func RemoteBranches(repoPath string, timeout time.Duration) ([]RemoteBranch, error) {
+	out, err := run(repoPath, timeout, "ls-remote", "--heads", "origin")
+	if err != nil {
+		return nil, err
+	}
+
+	var branches []RemoteBranch
+	for _, line := range strings.Split(string(out), "\n") {
+		fields := strings.Fields(line)
+		if len(fields) != 2 {
+			continue
+		}
+		name := strings.TrimPrefix(fields[1], "refs/heads/")
+		if name == "HEAD" {
+			continue
+		}
+		branches = append(branches, RemoteBranch{Name: name, Commit: fields[0]})
+	}
+	return branches, nil
+}
+
+// RemoteBranch is one branch of the origin remote.
+type RemoteBranch struct {
+	Name   string
+	Commit string
+}
+
 // CommitURL builds the GitHub link for a commit, when origin points there.
 func CommitURL(repoPath, hash string) string {
 	remote := Remote(repoPath)

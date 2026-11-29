@@ -15,6 +15,7 @@ import (
 	tea "github.com/charmbracelet/bubbletea"
 
 	"github.com/SyberFoxx/mihari/internal/gitx"
+	"github.com/SyberFoxx/mihari/internal/hub"
 	"github.com/SyberFoxx/mihari/internal/scan"
 	"github.com/SyberFoxx/mihari/internal/tasks"
 	"github.com/SyberFoxx/mihari/internal/theme"
@@ -65,6 +66,11 @@ type detailMsg struct {
 	idx   int
 	st    gitx.State
 	tasks tasks.List
+}
+
+type hubMsg struct {
+	idx  int
+	info hub.Info
 }
 
 type commitMsg struct {
@@ -119,6 +125,8 @@ type Model struct {
 	execErr   error
 
 	tasks      tasks.List
+	hubInfo    hub.Info
+	hubFor     string
 	commitSel  int
 	commitFor  string
 	commitBody string
@@ -375,6 +383,13 @@ func (m Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 				m.commitSel = 0
 				return m, m.loadCommit(m.sel)
 			}
+		}
+		return m, nil
+
+	case hubMsg:
+		if msg.idx == m.sel {
+			m.hubInfo = msg.info
+			m.hubFor = m.states[msg.idx].Path
 		}
 		return m, nil
 
@@ -723,6 +738,8 @@ func (m Model) selectRepo(idx int) (tea.Model, tea.Cmd) {
 	m.commitSel = 0
 	m.commitBody = ""
 	m.commitFor = ""
+	m.hubInfo = hub.Info{}
+	m.hubFor = ""
 	return m, tea.Batch(m.loadDetails(idx), m.loadDiff(idx), m.loadReadme(idx))
 }
 
@@ -735,14 +752,36 @@ func (m Model) setTab(tab tabID) (tea.Model, tea.Cmd) {
 		return m, m.loadDiff(m.sel)
 	case tabBranches:
 		if len(m.states) > 0 && len(m.states[m.sel].Branches) == 0 {
-			return m, m.loadDetails(m.sel)
+			return m, tea.Batch(m.loadDetails(m.sel), m.loadHub(m.sel))
 		}
+		return m, m.loadHub(m.sel)
 	case tabReadme:
 		return m, m.loadReadme(m.sel)
 	case tabHistory:
 		return m, m.loadCommit(m.sel)
 	}
 	return m, nil
+}
+
+// loadHub asks the host what exists beyond this disk. It is opt-in: without
+// --github or "github": true, the panel never touches the network.
+func (m Model) loadHub(idx int) tea.Cmd {
+	if !m.github || idx < 0 || idx >= len(m.states) {
+		return nil
+	}
+	st := m.states[idx]
+	if m.hubFor == st.Path && !m.hubInfo.LoadedAt.IsZero() {
+		return nil
+	}
+
+	local := make([]string, 0, len(st.Branches))
+	for _, branch := range st.Branches {
+		local = append(local, branch.Name)
+	}
+	repoPath := st.Path
+	return func() tea.Msg {
+		return hubMsg{idx: idx, info: hub.Load(repoPath, local, 8*time.Second)}
+	}
 }
 
 // commitHash is the commit the History tab points at.

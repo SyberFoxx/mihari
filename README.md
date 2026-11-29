@@ -114,6 +114,10 @@ mihari --dump-theme               # the active palette as JSON, ready to extend
 mihari --no-cache                 # ignore the history cache and read everything
 ```
 
+With `github` enabled, the Branches tab also shows what exists on the host:
+the branches that never came down to this machine and every open pull request.
+It does not fetch — it compares, so your `.git` is never touched.
+
 `--serve` uses its own host key at `~/.config/mihari/ssh_host_ed25519` and binds
 to the loopback address unless you give an explicit host. `--github` shells out
 to `gh` per repository, so it is opt-in; every failure is silent and simply

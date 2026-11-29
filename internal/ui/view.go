@@ -772,6 +772,34 @@ func (m Model) branchesLines(st gitx.State) []string {
 		}
 	}
 
+	if m.github && (len(m.hubInfo.Only) > 0 || len(m.hubInfo.PRs) > 0 || m.hubInfo.Err != "") {
+		header := fmt.Sprintf("on github · %s", orDash(m.hubInfo.Owner+"/"+m.hubInfo.Repo))
+		lines = append(lines, "", " "+stAccent.Render(header))
+
+		if m.hubInfo.Err != "" {
+			lines = append(lines, " "+stBad.Render(m.hubInfo.Err))
+		}
+		if len(m.hubInfo.Only) > 0 {
+			lines = append(lines, " "+stWarn.Render(fmt.Sprintf(
+				"branches only on the remote · %d", len(m.hubInfo.Only))))
+			for _, branch := range m.hubInfo.Only {
+				lines = append(lines, " "+stWarn.Render("↑ ")+stText.Render(branch.Name))
+			}
+		}
+		if len(m.hubInfo.PRs) > 0 {
+			lines = append(lines, " "+stAccent.Render(fmt.Sprintf(
+				"open pull requests · %d", len(m.hubInfo.PRs))))
+			for _, pr := range m.hubInfo.PRs {
+				mark := " "
+				if pr.Draft {
+					mark = stDim.Render("draft ")
+				}
+				lines = append(lines, " "+stAccent.Render(fmt.Sprintf("#%-5d", pr.Number))+
+					stText.Render(truncatePlain(pr.Title, 44))+stDim.Render("  "+pr.Head)+mark)
+			}
+		}
+	}
+
 	if len(st.Stashes) > 0 {
 		lines = append(lines, "", " "+stBad.Render(fmt.Sprintf("stashes · %d", len(st.Stashes))))
 		for _, item := range st.Stashes {
