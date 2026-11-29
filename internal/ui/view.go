@@ -209,9 +209,10 @@ func (m Model) leftPane(w, h int) string {
 		lines = append(lines, "", stDim.Render("  no repository matches"))
 	}
 
+	grouped := m.sortMode == sortGroup
 	for _, i := range visible {
 		st := m.states[i]
-		if st.Group != group {
+		if grouped && st.Group != group {
 			group = st.Group
 			if len(lines) > 0 {
 				lines = append(lines, "")
@@ -361,23 +362,40 @@ func (m Model) rightPane(w, h int) string {
 		body = m.timelineLines(innerH - 2)
 	}
 
-	lines := append([]string{m.tabBar(), ""}, body...)
+	lines := append([]string{m.tabBar(inner), ""}, body...)
 	return frame(st.Name+"  ·  "+tabNames[m.tab], lines, w, h, true)
 }
 
-func (m Model) tabBar() string {
+func (m Model) tabBar(inner int) string {
 	var counts [tabCount]int
 	if len(m.states) > 0 {
 		counts[tabChanges] = m.states[m.sel].Dirty
 	}
 
+	// On a narrow pane the counts are the first thing to go, then the numbers.
+	for _, withCounts := range []bool{true, false} {
+		parts := make([]string, 0, tabCount)
+		for i := 0; i < int(tabCount); i++ {
+			label := fmt.Sprintf(" %d %s", i+1, tabNames[i])
+			if withCounts && counts[i] > 0 {
+				label += fmt.Sprintf(" %d", counts[i])
+			}
+			label += " "
+			if tabID(i) == m.tab {
+				parts = append(parts, stSel.Render(label))
+				continue
+			}
+			parts = append(parts, stDim.Render(label))
+		}
+		bar := " " + strings.Join(parts, "")
+		if visibleWidth(bar) <= inner {
+			return bar
+		}
+	}
+
 	parts := make([]string, 0, tabCount)
 	for i := 0; i < int(tabCount); i++ {
-		label := fmt.Sprintf(" %d %s", i+1, tabNames[i])
-		if counts[i] > 0 {
-			label += fmt.Sprintf(" %d", counts[i])
-		}
-		label += " "
+		label := fmt.Sprintf(" %s ", tabNames[i])
 		if tabID(i) == m.tab {
 			parts = append(parts, stSel.Render(label))
 			continue

@@ -129,14 +129,15 @@ type Model struct {
 // New builds the model from the configured roots.
 func New(roots, ignore []string, cfgPath string, github bool, onTheme func(string)) Model {
 	return Model{
-		roots:   roots,
-		ignore:  ignore,
-		cfgPath: cfgPath,
-		github:  github,
-		tab:     tabSummary,
-		loading: true,
-		spinner: spinner.New(spinner.WithSpinner(spinner.Dot)),
-		onTheme: onTheme,
+		roots:    roots,
+		ignore:   ignore,
+		cfgPath:  cfgPath,
+		github:   github,
+		tab:      tabSummary,
+		sortMode: sortActivity,
+		loading:  true,
+		spinner:  spinner.New(spinner.WithSpinner(spinner.Dot)),
+		onTheme:  onTheme,
 	}
 }
 
@@ -292,12 +293,13 @@ func (m Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		return m, tea.Batch(m.fetch(), m.autoTick())
 
 	case loadedMsg:
+		first := m.fetchedAt.IsZero()
 		m.states = msg.states
 		m.warnings = msg.warnings
 		m.fetchedAt = msg.at
 		m.loading = false
 		m.sortStates()
-		if m.sel >= len(m.states) {
+		if first || m.sel >= len(m.states) {
 			m.sel = 0
 		}
 		if visible := m.visible(); len(visible) > 0 && !m.matches(m.sel) {

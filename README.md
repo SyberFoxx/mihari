@@ -11,7 +11,14 @@ Read-only by design: nothing here stages, commits, pushes or resets.
 ![go](https://img.shields.io/badge/go-1.24%2B-00ADD8?logo=go&logoColor=white)
 ![license](https://img.shields.io/badge/license-MIT-2ec4b6)
 
-<img src="docs/screenshot.svg" alt="the panel: the repository list on the left, a summary with a braille chart and a year calendar on the right" width="100%">
+<img src="demo.gif" alt="the panel in motion: scrolling repositories, the history tab, the timeline, a readme and the command palette" width="100%">
+
+<details>
+<summary>Still frame</summary>
+
+<img src="docs/screenshot.svg" alt="the summary tab: repository list, braille chart and a year calendar" width="100%">
+
+</details>
 
 </div>
 
@@ -182,12 +189,17 @@ not a single command that can change one of them.
 
 ## Recording
 
-`demo.tape` is a [vhs](https://github.com/charmbracelet/vhs) script that
-records the panel. It needs `vhs` and `ttyd`:
+The animation at the top is `demo.gif`, recorded from the real panel with
+[vhs](https://github.com/charmbracelet/vhs). It needs `vhs` and `ttyd`, which
+drives a terminal in a headless browser and lets `ffmpeg` capture it:
 
 ```sh
 vhs demo.tape        # writes demo.gif
 ```
+
+The script walks the panel: it scrolls the list, opens History and Timeline,
+renders a README, cycles a palette and opens the command palette. Editing it is
+plain text.
 
 The screenshot above is generated from a real frame, without a browser:
 

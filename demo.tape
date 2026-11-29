@@ -3,35 +3,37 @@
 Output demo.gif
 
 Set FontSize 14
-Set Width 1280
-Set Height 760
-Set Padding 18
-Set TypingSpeed 60ms
+Set Width 1240
+Set Height 620
+Set Padding 16
+Set TypingSpeed 55ms
 Set MarginFill "#101418"
 
 Type "mihari"
 Enter
-Sleep 3s
+Sleep 3500ms
 
-Type "2"
+Type "j"
 Sleep 1500ms
-Type "J"
-Sleep 1200ms
-Type "Ctrl+U"
-Sleep 800ms
+
+Type "3"
+Sleep 2200ms
+
+Type "6"
+Sleep 2600ms
 
 Type "5"
-Sleep 2500ms
+Sleep 2600ms
 
 Type "t"
-Sleep 1500ms
+Sleep 1600ms
 
 Type "Ctrl+K"
-Sleep 600ms
-Type "di"
-Sleep 1200ms
+Sleep 700ms
+Type "tim"
+Sleep 1400ms
 Escape
-Sleep 400ms
+Sleep 500ms
 
 Type "q"
 Sleep 400ms
