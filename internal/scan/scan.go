@@ -20,6 +20,7 @@ type Options struct {
 	Roots  []string
 	Ignore []string
 	GitHub bool
+	Full   bool // also load branches, stashes and per-file counts
 	Cache  *cache.File
 }
 
@@ -43,6 +44,10 @@ func All(opts Options, now time.Time) ([]gitx.State, []string) {
 			}
 			state := gitx.Collect(repo.Path, repo.Name, repo.Group, now, prev)
 			opts.Cache.Put(repo.Path, state.HistorySnapshot())
+			if opts.Full {
+				state.LoadBranches()
+				state.LoadNumstat()
+			}
 			if opts.GitHub {
 				state.CI = lastCI(repo.Path, state.Branch)
 			}

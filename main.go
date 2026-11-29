@@ -54,6 +54,7 @@ func main() {
 	size := flag.String("size", "118x34", "frame size for --snapshot, as WIDTHxHEIGHT")
 	dumpTheme := flag.Bool("dump-theme", false, "print the active palette as JSON, ready to extend")
 	noCache := flag.Bool("no-cache", false, "ignore the history cache and read everything again")
+	full := flag.Bool("full", false, "with --json, also export branches, stashes and per-file counts")
 	flag.Parse()
 
 	if *completions != "" {
@@ -131,6 +132,7 @@ func main() {
 		Roots:  cfg.Roots,
 		Ignore: cfg.Ignore,
 		GitHub: cfg.GitHub,
+		Full:   *full,
 		Cache:  history,
 	}
 

@@ -52,6 +52,7 @@ It reports. The surgery stays in `lazygit`, `gita` or plain `git`.
 | `↑ ↓ j k` | previous / next repository |
 | `1`–`6` | Summary · Changes · History · Branches · Readme · Timeline |
 | `tab` / `shift+tab` | cycle tabs |
+| `[` / `]` | jump between the two tab groups |
 | `J` `K` | previous / next file, or previous / next commit in History |
 | `ctrl+d` / `ctrl+u` | scroll the diff or the readme |
 | `/` | filter repositories (fuzzy, ranked) |
@@ -102,6 +103,7 @@ Go 1.24+ to build. At runtime the only dependency is `git`.
 mihari                    # the panel
 mihari --once             # plain table, no TUI
 mihari --json             # the same snapshot as JSON
+mihari --json --full      # ...with branches, stashes and per-file counts
 mihari --roots /mnt/x     # scan another directory
 mihari --github           # ask gh for the last CI run of each repository
 mihari --serve 23234      # serve the panel over SSH on 127.0.0.1:23234
@@ -116,6 +118,13 @@ mihari --no-cache                 # ignore the history cache and read everything
 to the loopback address unless you give an explicit host. `--github` shells out
 to `gh` per repository, so it is opt-in; every failure is silent and simply
 leaves the column empty.
+
+## The tab bar
+
+Seven tabs, grouped in two: what this repository is doing (`Summary`,
+`Changes`, `History`, `Branches`) and what surrounds it (`Readme`, `Tasks`,
+`Timeline`). The bar lays itself out to fit the pane — one row if it can, two
+if it must, dropping counters and then numbers before it ever clips a tab.
 
 ## Configuration
 

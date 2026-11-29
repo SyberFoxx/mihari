@@ -346,68 +346,130 @@ func (m Model) rightPane(w, h int) string {
 	inner := w - 2
 	innerH := h - 2
 
+	tabRows := m.tabBarRows(inner)
+	avail := innerH - 1 - len(tabRows)
+
 	var body []string
 	switch m.tab {
 	case tabSummary:
-		body = m.summaryLines(st, inner, innerH-2)
+		body = m.summaryLines(st, inner, avail)
 	case tabChanges:
-		body = m.changesLines(st, inner, innerH-2)
+		body = m.changesLines(st, inner, avail)
 	case tabHistory:
 		body = m.historyLines(st)
 	case tabBranches:
 		body = m.branchesLines(st)
 	case tabReadme:
-		body = readmeLines(m.readmeText, innerH-2, m.readmeOffset)
+		body = readmeLines(m.readmeText, avail, m.readmeOffset)
 	case tabTasks:
-		body = m.tasksLines(innerH - 2)
+		body = m.tasksLines(avail)
 	case tabTimeline:
-		body = m.timelineLines(innerH - 2)
+		body = m.timelineLines(avail)
 	}
 
-	lines := append([]string{m.tabBar(inner), ""}, body...)
+	lines := append(append([]string{}, tabRows...), "")
+	lines = append(lines, body...)
 	return frame(st.Name+"  ·  "+tabNames[m.tab], lines, w, h, true)
 }
 
-func (m Model) tabBar(inner int) string {
-	var counts [tabCount]int
-	if len(m.states) > 0 {
-		counts[tabChanges] = m.states[m.sel].Dirty
-	}
-	if len(m.states) > 0 && m.tasks.Pending() > 0 {
-		counts[tabTasks] = m.tasks.Pending()
-	}
+// tabGroups are the two halves of the panel: what this repository is doing,
+// and what surrounds it. The bar renders as one row when it fits and as two
+// when it does not, so a narrow terminal loses a line instead of a tab.
+var tabGroups = [][]tabID{
+	{tabSummary, tabChanges, tabHistory, tabBranches},
+	{tabReadme, tabTasks, tabTimeline},
+}
 
-	// On a narrow pane the counts are the first thing to go, then the numbers.
-	for _, withCounts := range []bool{true, false} {
-		parts := make([]string, 0, tabCount)
-		for i := 0; i < int(tabCount); i++ {
-			label := fmt.Sprintf(" %d %s", i+1, tabNames[i])
-			if withCounts && counts[i] > 0 {
-				label += fmt.Sprintf(" %d", counts[i])
+// tabBarRows lays the tabs out, cheapest shape first: one row with counts, one
+// row without, two rows with counts, two rows without.
+func (m Model) tabBarRows(inner int) []string {
+	// Richest shape first: one row, then two, then everything off.
+	for _, style := range []tabStyle{
+		{counts: true, numbers: true},
+		{counts: false, numbers: true},
+		{counts: true, numbers: false},
+		{counts: false, numbers: false},
+	} {
+		if line := m.tabRow(style); visibleWidth(line) <= inner {
+			return []string{line}
+		}
+	}
+	for _, style := range []tabStyle{
+		{counts: true, numbers: true},
+		{counts: false, numbers: true},
+		{counts: false, numbers: false},
+	} {
+		rows := m.tabRowsTwo(style)
+		if visibleWidth(rows[0]) <= inner && visibleWidth(rows[1]) <= inner {
+			return rows
+		}
+	}
+	return m.tabRowsTwo(tabStyle{})
+}
+
+// tabStyle is how much detail the bar can afford.
+type tabStyle struct {
+	counts  bool
+	numbers bool
+}
+
+func (m Model) tabRow(style tabStyle) string {
+	return " " + m.tabGroup(tabGroups[0], style) +
+		stDim.Render("│") + m.tabGroup(tabGroups[1], style)
+}
+
+func (m Model) tabRowsTwo(style tabStyle) []string {
+	return []string{
+		" " + m.tabGroup(tabGroups[0], style),
+		" " + m.tabGroup(tabGroups[1], style),
+	}
+}
+
+// tabGroup renders one half of the bar.
+func (m Model) tabGroup(ids []tabID, style tabStyle) string {
+	parts := make([]string, 0, len(ids))
+	for _, id := range ids {
+		label := " "
+		if style.numbers {
+			label += fmt.Sprintf("%d ", int(id)+1)
+		}
+		label += tabNames[id]
+		if style.counts {
+			if n := m.tabCount(id); n > 0 {
+				label += fmt.Sprintf(" %d", n)
 			}
-			label += " "
-			if tabID(i) == m.tab {
-				parts = append(parts, stSel.Render(label))
-				continue
-			}
+		}
+		label += " "
+
+		switch {
+		case id == m.tab:
+			parts = append(parts, stSel.Render(label))
+		case m.tabBad(id):
+			parts = append(parts, stBad.Render(label))
+		default:
 			parts = append(parts, stDim.Render(label))
 		}
-		bar := " " + strings.Join(parts, "")
-		if visibleWidth(bar) <= inner {
-			return bar
-		}
 	}
+	return strings.Join(parts, "")
+}
 
-	parts := make([]string, 0, tabCount)
-	for i := 0; i < int(tabCount); i++ {
-		label := fmt.Sprintf(" %s ", tabNames[i])
-		if tabID(i) == m.tab {
-			parts = append(parts, stSel.Render(label))
-			continue
-		}
-		parts = append(parts, stDim.Render(label))
+// tabCount is the badge a tab would show.
+func (m Model) tabCount(id tabID) int {
+	if len(m.states) == 0 {
+		return 0
 	}
-	return " " + strings.Join(parts, "")
+	switch id {
+	case tabChanges:
+		return m.states[m.sel].Dirty
+	case tabTasks:
+		return m.tasks.Pending()
+	}
+	return 0
+}
+
+// tabBad marks a tab whose badge is a problem, not a count.
+func (m Model) tabBad(id tabID) bool {
+	return id == tabChanges && len(m.states) > 0 && m.states[m.sel].Conflicts > 0
 }
 
 func (m Model) summaryLines(st gitx.State, inner, avail int) []string {

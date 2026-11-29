@@ -484,6 +484,12 @@ func (m Model) handleKey(key tea.KeyMsg) (tea.Model, tea.Cmd) {
 	case "tab":
 		return m.setTab((m.tab + 1) % tabCount)
 
+	case "[":
+		return m.setTab(groupJump(m.tab, -1))
+
+	case "]":
+		return m.setTab(groupJump(m.tab, +1))
+
 	case "shift+tab":
 		return m.setTab((m.tab + tabCount - 1) % tabCount)
 
@@ -764,6 +770,20 @@ func (m Model) loadCommit(idx int) tea.Cmd {
 	return func() tea.Msg {
 		return commitMsg{idx: idx, hash: hash, body: gitx.Show(repoPath, hash)}
 	}
+}
+
+// groupJump moves between the two halves of the tab bar.
+func groupJump(current tabID, delta int) tabID {
+	group := 0
+	for i, ids := range tabGroups {
+		for _, id := range ids {
+			if id == current {
+				group = i
+			}
+		}
+	}
+	group = (group + delta + len(tabGroups)) % len(tabGroups)
+	return tabGroups[group][0]
 }
 
 func (m *Model) scroll(delta int) {

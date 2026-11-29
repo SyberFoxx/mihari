@@ -1,7 +1,8 @@
 mihari  2 repos · 7 changed files · 5 unpushed · 0 idle >7d                                   scanned 12:00:00
 ╭─ mihari ───────────────────────────────────╮╭─ downlink  ·  Summary ───────────────────────────────────────╮
-│▸ downlink     main    ↑3↓0  4●  ▂▂▃▃▃▄▁▂▂▃▃││  Summary  Changes  History  Branches  Readme  Tasks  Timelin…│
-│  nerea        main    ↑2↓0  3●  ▂▁▂▃▃▁▁▂▁▁▃││                                                              │
+│▸ downlink     main    ↑3↓0  4●  ▂▂▃▃▃▄▁▂▂▃▃││  1 Summary  2 Changes 4  3 History  4 Branches               │
+│  nerea        main    ↑2↓0  3●  ▂▁▂▃▃▁▁▂▁▁▃││  5 Readme  6 Tasks  7 Timeline                               │
+│                                            ││                                                              │
 │                                            ││ main  ·  ↑3 ahead                                            │
 │                                            ││ path        /home/ramses/Proyectos/downlink                  │
 │                                            ││ upstream    origin/main                                      │
@@ -17,7 +18,6 @@ mihari  2 repos · 7 changed files · 5 unpushed · 0 idle >7d                  
 │                                            ││                                                              │
 │                                            ││ 2 modified · 1 added · 1 untracked                           │
 │                                            ││ ████████████████████████████████████████████████████████████ │
-│                                            ││                                                              │
 │                                            ││                                                              │
 │                                            ││                                                              │
 │                                            ││                                                              │
