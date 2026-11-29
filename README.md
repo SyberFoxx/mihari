@@ -66,6 +66,7 @@ It reports. The surgery stays in `lazygit`, `gita` or plain `git`.
 | `w` | toggle live refresh (watches `.git` with fsnotify) |
 | `t` | next colour palette (saved to the config) |
 | `r` | rescan everything |
+| `ctrl+g` | turn the host view on or off (saved to the config) |
 | `?` | the key map |
 | `q` | quit |
 | mouse | wheel scrolls, click selects a repository |
@@ -116,7 +117,9 @@ mihari --no-cache                 # ignore the history cache and read everything
 
 With `github` enabled, the Branches tab also shows what exists on the host:
 the branches that never came down to this machine and every open pull request.
-It does not fetch — it compares, so your `.git` is never touched.
+It does not fetch — it compares, so your `.git` is never touched, and it has an
+eight second ceiling per repository. An unreachable host, a missing `gh` or a
+repository without `origin` is reported in the pane instead of hidden.
 
 `--serve` uses its own host key at `~/.config/mihari/ssh_host_ed25519` and binds
 to the loopback address unless you give an explicit host. `--github` shells out

@@ -177,7 +177,14 @@ func main() {
 		return
 	}
 
-	model := ui.New(cfg.Roots, cfg.Ignore, cfgPath, cfg.GitHub, onTheme)
+	onGithub := func(enabled bool) {
+		cfg.GitHub = enabled
+		if err := config.Save(cfg); err != nil {
+			log.Printf("saving github mode: %v", err)
+		}
+	}
+
+	model := ui.New(cfg.Roots, cfg.Ignore, cfgPath, cfg.GitHub, onTheme, onGithub)
 	program := tea.NewProgram(model, tea.WithAltScreen(), tea.WithMouseCellMotion())
 	if _, err := program.Run(); err != nil {
 		fmt.Fprintf(os.Stderr, "mihari: %v\n", err)
@@ -397,7 +404,14 @@ func serveSSH(addr string, cfg config.Config, cfgPath string, onTheme func(strin
 	hostKey := filepath.Join(filepath.Dir(configFile), "ssh_host_ed25519")
 
 	handler := func(s ssh.Session) (tea.Model, []tea.ProgramOption) {
-		model := ui.New(cfg.Roots, cfg.Ignore, cfgPath, cfg.GitHub, onTheme)
+		onGithub := func(enabled bool) {
+			cfg.GitHub = enabled
+			if err := config.Save(cfg); err != nil {
+				log.Printf("saving github mode: %v", err)
+			}
+		}
+
+		model := ui.New(cfg.Roots, cfg.Ignore, cfgPath, cfg.GitHub, onTheme, onGithub)
 		return model, []tea.ProgramOption{tea.WithAltScreen(), tea.WithMouseCellMotion()}
 	}
 

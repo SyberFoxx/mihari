@@ -11,6 +11,7 @@ import (
 	"github.com/charmbracelet/lipgloss"
 
 	"github.com/SyberFoxx/mihari/internal/gitx"
+	"github.com/SyberFoxx/mihari/internal/hub"
 	"github.com/SyberFoxx/mihari/internal/theme"
 )
 
@@ -772,6 +773,14 @@ func (m Model) branchesLines(st gitx.State) []string {
 		}
 	}
 
+	if m.github && m.hubLoading {
+		lines = append(lines, "", " "+stAccent.Render("asking the host…"))
+	}
+
+	if m.github && !hubAvailable() {
+		lines = append(lines, "", " "+stWarn.Render("github is on but gh is not installed"))
+	}
+
 	if m.github && (len(m.hubInfo.Only) > 0 || len(m.hubInfo.PRs) > 0 || m.hubInfo.Err != "") {
 		header := fmt.Sprintf("on github · %s", orDash(m.hubInfo.Owner+"/"+m.hubInfo.Repo))
 		lines = append(lines, "", " "+stAccent.Render(header))
@@ -889,7 +898,7 @@ func diffLine(line string) string {
 }
 
 func (m Model) footer() string {
-	keys := "↑↓ repo · 1-7 tabs · J/K file or commit · / filter · ! attention · d lazygit · S sort · t theme · q quit"
+	keys := "↑↓ repo · ctrl+g github · 1-7 tabs · J/K file or commit · / filter · ! attention · d lazygit · S sort · t theme · q quit"
 	switch m.mode {
 	case modeFilter:
 		keys = "/ " + m.query + "▏  enter keeps · esc clears"
@@ -1152,3 +1161,6 @@ func sparkStyle(level int) lipgloss.Style {
 		return lipgloss.NewStyle().Foreground(lipgloss.Color("#8ee06a")).Bold(true)
 	}
 }
+
+// hubAvailable reports whether gh is on this machine.
+func hubAvailable() bool { return hub.Enabled() }

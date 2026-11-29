@@ -127,6 +127,7 @@ type Model struct {
 	tasks      tasks.List
 	hubInfo    hub.Info
 	hubFor     string
+	hubLoading bool
 	commitSel  int
 	commitFor  string
 	commitBody string
@@ -151,11 +152,12 @@ type Model struct {
 
 	spinner   spinner.Model
 	onTheme   func(string)
+	onGithub  func(bool)
 	onRefresh func()
 }
 
 // New builds the model from the configured roots.
-func New(roots, ignore []string, cfgPath string, github bool, onTheme func(string)) Model {
+func New(roots, ignore []string, cfgPath string, github bool, onTheme func(string), onGithub func(bool)) Model {
 	return Model{
 		roots:    roots,
 		ignore:   ignore,
@@ -167,6 +169,7 @@ func New(roots, ignore []string, cfgPath string, github bool, onTheme func(strin
 		auto:     true,
 		spinner:  spinner.New(spinner.WithSpinner(spinner.Dot)),
 		onTheme:  onTheme,
+		onGithub: onGithub,
 	}
 }
 
@@ -387,6 +390,7 @@ func (m Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		return m, nil
 
 	case hubMsg:
+		m.hubLoading = false
 		if msg.idx == m.sel {
 			m.hubInfo = msg.info
 			m.hubFor = m.states[msg.idx].Path
@@ -552,6 +556,9 @@ func (m Model) handleKey(key tea.KeyMsg) (tea.Model, tea.Cmd) {
 
 	case "d":
 		return m.openLazygit()
+
+	case "ctrl+g":
+		return m.toggleGithub()
 
 	case "!":
 		m.attention = !m.attention
@@ -740,6 +747,7 @@ func (m Model) selectRepo(idx int) (tea.Model, tea.Cmd) {
 	m.commitFor = ""
 	m.hubInfo = hub.Info{}
 	m.hubFor = ""
+	m.hubLoading = false
 	return m, tea.Batch(m.loadDetails(idx), m.loadDiff(idx), m.loadReadme(idx))
 }
 
@@ -763,6 +771,28 @@ func (m Model) setTab(tab tabID) (tea.Model, tea.Cmd) {
 	return m, nil
 }
 
+// toggleGithub turns the host view on or off without restarting.
+func (m Model) toggleGithub() (tea.Model, tea.Cmd) {
+	m.github = !m.github
+	m.hubInfo = hub.Info{}
+	m.hubFor = ""
+	m.hubLoading = false
+
+	if m.onGithub != nil {
+		m.onGithub(m.github)
+	}
+	if !m.github {
+		return m.toastCmd("github off", false)
+	}
+	if m.tab == tabBranches {
+		return m.toastCmd("github on · asking the host", false)
+	}
+	if !hub.Enabled() {
+		return m.toastCmd("github on · gh is not installed", true)
+	}
+	return m.toastCmd("github on · asking the host", false)
+}
+
 // loadHub asks the host what exists beyond this disk. It is opt-in: without
 // --github or "github": true, the panel never touches the network.
 func (m Model) loadHub(idx int) tea.Cmd {
@@ -779,6 +809,7 @@ func (m Model) loadHub(idx int) tea.Cmd {
 		local = append(local, branch.Name)
 	}
 	repoPath := st.Path
+	m.hubLoading = true
 	return func() tea.Msg {
 		return hubMsg{idx: idx, info: hub.Load(repoPath, local, 8*time.Second)}
 	}
@@ -937,6 +968,7 @@ var paletteActions = []string{
 	"Go to Branches",
 	"Go to Readme",
 	"Toggle side-by-side diff",
+	"Toggle github",
 	"Copy repository path",
 	"Copy current branch",
 	"Clear filter",
@@ -1005,6 +1037,8 @@ func (m Model) runAction(action string) (tea.Model, tea.Cmd) {
 			return m.toastCmd("clipboard unavailable: "+err.Error(), true)
 		}
 		return m.toastCmd("branch copied", false)
+	case "Toggle github":
+		return m.toggleGithub()
 	case "Clear filter":
 		m.query = ""
 		m.sel = m.firstVisible()
