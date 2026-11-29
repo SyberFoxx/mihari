@@ -1,18 +1,19 @@
 <div align="center">
 
-# mira
+# argos
 
 **Every git repository on your machine, on one screen.**
 
 Read-only. Five tabs. A braille chart, a year calendar, a command palette,
 themes, and a diff you can read side by side.
 
-`mira` — from *mirá*, "look".
+`argos` — after Argus Panoptes, the giant of the hundred eyes. One panel,
+a hundred eyes: the name says the only thing it does, which is look.
 
 </div>
 
 ```
-╭─ mira ─────────────────────────────────────────────╮╭─ downlink · Summary ──────────────────────────────╮
+╭─ argos ─────────────────────────────────────────────╮╭─ downlink · Summary ──────────────────────────────╮
 │ Proyectos                                          ││ 1 Summary  2 Changes  3 History  4 Branches  5 …  │
 │ ▸ downlink   main   ↑3↓0  2●  ▁▁▁▁█▃▁▁▁▁▅           ││                                                   │
 │   mh-overlay main   ok    ·   ▁▁▁▁▁▁▁▁▁█▁           ││ main  ·  ↑3 ahead                                 │
@@ -33,7 +34,7 @@ themes, and a diff you can read side by side.
 
 ## What it does
 
-`mira` walks the directories you configure, finds every git repository — a
+`argos` walks the directories you configure, finds every git repository — a
 plain checkout, a worktree or a submodule — and reads it without writing a
 single byte.
 
@@ -70,8 +71,8 @@ single byte.
 
 ```sh
 git clone https://github.com/SyberFoxx/mira
-cd mira
-make install          # builds and copies to ~/.local/bin/mira
+cd argos
+make install          # builds and copies to ~/.local/bin/argos
 mira
 ```
 
@@ -80,19 +81,19 @@ Requires Go 1.24+ to build. At runtime the only dependency is `git`.
 ## Other modes
 
 ```sh
-mira                  # the panel
-mira --once           # plain table, no TUI
-mira --json           # the same snapshot as JSON
-mira --roots /mnt/x   # scan another directory
-mira --serve 23234    # serve the panel over SSH on 127.0.0.1:23234
+argos                 # the panel
+argos --once           # plain table, no TUI
+argos --json           # the same snapshot as JSON
+argos --roots /mnt/x   # scan another directory
+argos --serve 23234    # serve the panel over SSH on 127.0.0.1:23234
 ```
 
-`--serve` uses its own host key at `~/.config/mira/ssh_host_ed25519` and binds
+`--serve` uses its own host key at `~/.config/argos/ssh_host_ed25519` and binds
 to the loopback address unless you give an explicit host.
 
 ## Configuration
 
-Written on first run to `~/.config/mira/config.json`:
+Written on first run to `~/.config/argos/config.json`:
 
 ```json
 {
@@ -117,7 +118,7 @@ Every write in git has a failure mode that is silent and destructive: a
 built yourself, over your own repositories, is not a class of bug worth
 inviting.
 
-So `mira` reports; the surgery stays in `lazygit`, `gita` or plain `git`. The
+So `argos` reports; the surgery stays in `lazygit`, `gita` or plain `git`. The
 only file it ever writes is its own configuration.
 
 ## Tests

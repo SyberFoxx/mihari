@@ -1,4 +1,4 @@
-BINARY := mira
+BINARY := argos
 PREFIX ?= $(HOME)/.local
 
 .PHONY: build test vet fmt install clean

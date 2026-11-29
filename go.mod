@@ -1,4 +1,4 @@
-module github.com/SyberFoxx/mira
+module github.com/SyberFoxx/argos
 
 go 1.24.2
 
