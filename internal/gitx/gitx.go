@@ -47,6 +47,13 @@ type FileChange struct {
 	Conflict  bool
 }
 
+// Stash is one entry of the stash list.
+type Stash struct {
+	Ref     string
+	When    string
+	Subject string
+}
+
 // Branch is a local branch.
 type Branch struct {
 	Name     string
@@ -121,6 +128,9 @@ type State struct {
 	Daily      map[string]int
 
 	Branches []Branch
+	Base     string
+	Unmerged []Branch
+	Stashes  []Stash
 
 	Err string
 }
@@ -241,6 +251,78 @@ func (s *State) LoadBranches() {
 		})
 	}
 	s.Branches = branches
+	s.loadUnmerged()
+	s.loadStashes()
+}
+
+// loadUnmerged finds the branches whose work never came back to the trunk.
+func (s *State) loadUnmerged() {
+	base := ""
+	for _, candidate := range []string{"main", "master"} {
+		if _, err := run(s.Path, 5*time.Second, "rev-parse", "--verify", "--quiet", candidate); err == nil {
+			base = candidate
+			break
+		}
+	}
+	if base == "" {
+		return
+	}
+	s.Base = base
+
+	out, err := run(s.Path, 10*time.Second, "for-each-ref", "--no-merged="+base,
+		"--sort=-committerdate",
+		"--format=%(refname:short)%00%(committerdate:unix)%00%(upstream:short)%00%(subject)",
+		"refs/heads")
+	if err != nil {
+		return
+	}
+
+	var branches []Branch
+	for _, line := range strings.Split(string(out), "\n") {
+		if strings.TrimSpace(line) == "" {
+			continue
+		}
+		f := strings.Split(line, "\x00")
+		if len(f) < 4 {
+			continue
+		}
+		secs, _ := strconv.ParseInt(f[1], 10, 64)
+		branches = append(branches, Branch{
+			Name: f[0], Upstream: f[2], Subject: f[3], When: time.Unix(secs, 0),
+		})
+	}
+	s.Unmerged = branches
+}
+
+// loadStashes lists the work that was put aside and never picked up.
+func (s *State) loadStashes() {
+	out, err := run(s.Path, 8*time.Second, "stash", "list",
+		"--format=%gd%x00%cr%x00%s")
+	if err != nil {
+		return
+	}
+
+	var stashes []Stash
+	for _, line := range strings.Split(string(out), "\n") {
+		if strings.TrimSpace(line) == "" {
+			continue
+		}
+		f := strings.Split(line, "\x00")
+		if len(f) < 3 {
+			continue
+		}
+		stashes = append(stashes, Stash{Ref: f[0], When: f[1], Subject: f[2]})
+	}
+	s.Stashes = stashes
+}
+
+// CommitURL builds the GitHub link for a commit, when origin points there.
+func CommitURL(repoPath, hash string) string {
+	remote := Remote(repoPath)
+	if remote == "" || hash == "" {
+		return ""
+	}
+	return "https://github.com/" + remote + "/commit/" + hash
 }
 
 // LoadNumstat adds insertion and deletion counts to the changed files.

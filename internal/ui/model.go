@@ -18,6 +18,7 @@ import (
 	"github.com/SyberFoxx/mihari/internal/scan"
 	"github.com/SyberFoxx/mihari/internal/tasks"
 	"github.com/SyberFoxx/mihari/internal/theme"
+	"github.com/SyberFoxx/mihari/internal/watch"
 )
 
 type tabID int
@@ -87,6 +88,10 @@ type toastExpiredMsg struct{}
 
 type refreshTickMsg struct{}
 
+type watcherMsg struct{ watcher *watch.Watcher }
+
+type changeMsg struct{}
+
 type execDoneMsg struct{ err error }
 
 // Model is the Bubble Tea model of the panel.
@@ -126,6 +131,7 @@ type Model struct {
 	github   bool
 	sortMode int
 	auto     bool
+	watcher  *watch.Watcher
 
 	mode     mode
 	query    string
@@ -150,6 +156,7 @@ func New(roots, ignore []string, cfgPath string, github bool, onTheme func(strin
 		tab:      tabSummary,
 		sortMode: sortActivity,
 		loading:  true,
+		auto:     true,
 		spinner:  spinner.New(spinner.WithSpinner(spinner.Dot)),
 		onTheme:  onTheme,
 	}
@@ -171,12 +178,36 @@ func (m Model) fetch() tea.Cmd {
 	}
 }
 
-// autoTick schedules the next automatic rescan.
-func (m Model) autoTick() tea.Cmd {
-	if !m.auto {
+// startWatch begins watching the git directories of every repository.
+func (m Model) startWatch() tea.Cmd {
+	if m.watcher != nil || len(m.states) == 0 {
 		return nil
 	}
-	return tea.Tick(5*time.Second, func(time.Time) tea.Msg { return refreshTickMsg{} })
+	paths := make([]string, 0, len(m.states))
+	for _, st := range m.states {
+		paths = append(paths, st.Path)
+	}
+	return func() tea.Msg {
+		watcher, err := watch.New(paths)
+		if err != nil {
+			return watcherMsg{}
+		}
+		return watcherMsg{watcher: watcher}
+	}
+}
+
+// waitForChange blocks until the filesystem reports a burst of edits.
+func (m Model) waitForChange() tea.Cmd {
+	if m.watcher == nil {
+		return nil
+	}
+	watcher := m.watcher
+	return func() tea.Msg {
+		if _, ok := <-watcher.Events; !ok {
+			return nil
+		}
+		return changeMsg{}
+	}
 }
 
 // sortStates orders the list. The selection follows the repository, not the
@@ -301,11 +332,15 @@ func (m Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		m.loading = true
 		return m, tea.Batch(m.fetch(), m.spinner.Tick)
 
-	case refreshTickMsg:
+	case watcherMsg:
+		m.watcher = msg.watcher
+		return m, m.waitForChange()
+
+	case changeMsg:
 		if !m.auto {
-			return m, nil
+			return m, m.waitForChange()
 		}
-		return m, tea.Batch(m.fetch(), m.autoTick())
+		return m, tea.Batch(m.fetch(), m.spinner.Tick)
 
 	case loadedMsg:
 		first := m.fetchedAt.IsZero()
@@ -326,9 +361,9 @@ func (m Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 			return m, nil
 		}
 		if m.tab == tabReadme {
-			return m, tea.Batch(m.loadDetails(m.sel), m.loadReadme(m.sel), m.autoTick())
+			return m, tea.Batch(m.loadDetails(m.sel), m.loadReadme(m.sel), m.startWatch(), m.loadCommit(m.sel))
 		}
-		return m, tea.Batch(m.loadDetails(m.sel), m.loadDiff(m.sel), m.autoTick())
+		return m, tea.Batch(m.loadDetails(m.sel), m.loadDiff(m.sel), m.startWatch(), m.loadCommit(m.sel))
 
 	case detailMsg:
 		if msg.idx >= 0 && msg.idx < len(m.states) {
@@ -428,9 +463,9 @@ func (m Model) handleKey(key tea.KeyMsg) (tea.Model, tea.Cmd) {
 	case "w":
 		m.auto = !m.auto
 		if m.auto {
-			return m.toastCmd("auto refresh every 5s", false)
+			return m.toastCmd("live refresh on · watches .git", false)
 		}
-		return m.toastCmd("auto refresh off", false)
+		return m.toastCmd("live refresh off", false)
 
 	case "S":
 		m.sortMode = (m.sortMode + 1) % len(sortNames)
@@ -773,9 +808,12 @@ func (m Model) yank() (tea.Model, tea.Cmd) {
 			label = "file path"
 		}
 	case tabHistory:
-		if len(st.Recent) > 0 {
-			payload = st.Recent[0].Hash
-			label = "commit hash"
+		if m.commitHash() != "" {
+			if url := gitx.CommitURL(st.Path, m.commitHash()); url != "" {
+				payload, label = url, "commit link"
+			} else {
+				payload, label = st.Path, "repository path"
+			}
 		}
 	case tabBranches:
 		payload = st.Branch
@@ -814,9 +852,16 @@ func (m Model) openRepo() (tea.Model, tea.Cmd) {
 	if len(m.states) == 0 {
 		return m, nil
 	}
-	path := m.states[m.sel].Path
+	st := m.states[m.sel]
+	target := st.Path
+	if m.tab == tabHistory {
+		if url := gitx.CommitURL(st.Path, m.commitHash()); url != "" {
+			target = url
+		}
+	}
+
 	return m, func() tea.Msg {
-		if err := exec.Command("xdg-open", path).Start(); err != nil {
+		if err := exec.Command("xdg-open", target).Start(); err != nil {
 			return toastExpiredMsg{}
 		}
 		return toastExpiredMsg{}
@@ -928,7 +973,7 @@ func (m Model) matches(idx int) bool {
 	if m.attention && !needsAttention(st, m.fetchedAt) {
 		return false
 	}
-	if m.query == "" {
+	if m.query == "" || m.tab == tabTimeline {
 		return true
 	}
 	return fuzzyMatch(m.query, st.Name) > 0 || fuzzyMatch(m.query, st.Path) > 0

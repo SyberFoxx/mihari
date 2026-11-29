@@ -40,9 +40,10 @@ It reports. The surgery stays in `lazygit`, `gita` or plain `git`.
 | **Summary** | branch, upstream, ahead/behind, last tag and how far you are past it, a 52-week braille area chart, a 365-day contribution calendar, a this-week gauge and a stacked bar with the weight of every kind of pending change |
 | **Changes** | every changed file with status and `+/-`, and its diff — side by side when the pane is wide, with the real edit underlined |
 | **History** | the last 40 commits with author and relative date |
-| **Branches** | every local branch, its upstream and its last commit |
+| **Branches** | every local branch, its upstream and its last commit — plus the branches that never merged into the trunk and every stash |
 | **Readme** | the repository README rendered as markdown, inside the panel |
-| **Timeline** | every repository's recent commits on one axis — the view no single-repo client can offer |
+| **Tasks** | the work a repository declares in `odd/tasks/*.md`, with the pending count in the tab bar |
+| **Timeline** | every repository's recent commits on one axis — the view no single-repo client can offer. `/` searches commit messages across every repository |
 
 ## Keys
 
@@ -51,17 +52,17 @@ It reports. The surgery stays in `lazygit`, `gita` or plain `git`.
 | `↑ ↓ j k` | previous / next repository |
 | `1`–`6` | Summary · Changes · History · Branches · Readme · Timeline |
 | `tab` / `shift+tab` | cycle tabs |
-| `J` `K` | previous / next file |
+| `J` `K` | previous / next file, or previous / next commit in History |
 | `ctrl+d` / `ctrl+u` | scroll the diff or the readme |
 | `/` | filter repositories (fuzzy, ranked) |
 | `ctrl+k` | command palette |
-| `y` | copy path, branch or hash to the clipboard |
-| `o` | open the repository directory |
+| `y` | copy the path, the branch, or the GitHub link of the selected commit |
+| `o` | open the repository, or the selected commit on GitHub |
 | `d` | hand this repository to `lazygit` (the only place writes happen) |
 | `!` | show only repositories that need a decision |
 | `s` | cycle side-by-side diff: auto · off · on |
 | `S` | cycle sort: name · activity · changed · group |
-| `w` | toggle auto refresh (every 5 s) |
+| `w` | toggle live refresh (watches `.git` with fsnotify) |
 | `t` | next colour palette (saved to the config) |
 | `r` | rescan everything |
 | `?` | the key map |

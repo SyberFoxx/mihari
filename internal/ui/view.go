@@ -636,6 +636,10 @@ func (m Model) timelineLines(avail int) []string {
 	recent := 0
 	for _, st := range m.states {
 		for _, commit := range st.Recent {
+			if m.query != "" && fuzzyMatch(m.query, commit.Subject) == 0 &&
+				fuzzyMatch(m.query, st.Name) == 0 {
+				continue
+			}
 			all = append(all, entry{commit, st.Name})
 			if now.Sub(commit.When) <= 30*24*time.Hour {
 				recent++
@@ -650,8 +654,11 @@ func (m Model) timelineLines(avail int) []string {
 		return all[i].commit.When.After(all[j].commit.When)
 	})
 
-	lines := []string{" " + stDim.Render(fmt.Sprintf(
-		"%d commits in the last 30 days · %d repositories", recent, len(m.states)))}
+	header := fmt.Sprintf("%d commits in the last 30 days · %d repositories", recent, len(m.states))
+	if m.query != "" {
+		header = fmt.Sprintf("%d commits match %q", len(all), m.query)
+	}
+	lines := []string{" " + stDim.Render(header)}
 
 	height := max(3, avail-len(lines))
 	offset := clamp(m.diffOffset, 0, max(0, len(all)-height))
@@ -692,6 +699,23 @@ func (m Model) branchesLines(st gitx.State) []string {
 			style = stAccent
 		}
 		lines = append(lines, " "+stAccent.Render(mark)+style.Render(fitPlain(b.Name, 26))+stDim.Render(fitPlain(orDash(b.Upstream), 18)+fitPlain(ago(b.When, now), 6))+stDim.Render(b.Subject))
+	}
+
+	if len(st.Unmerged) > 0 {
+		lines = append(lines, "", " "+stWarn.Render(fmt.Sprintf(
+			"never merged into %s · %d", orDash(st.Base), len(st.Unmerged))))
+		for _, b := range st.Unmerged {
+			lines = append(lines, " "+stWarn.Render("○ ")+stText.Render(fitPlain(b.Name, 26))+
+				stDim.Render(fitPlain(ago(b.When, now), 6)+truncatePlain(b.Subject, 60)))
+		}
+	}
+
+	if len(st.Stashes) > 0 {
+		lines = append(lines, "", " "+stBad.Render(fmt.Sprintf("stashes · %d", len(st.Stashes))))
+		for _, item := range st.Stashes {
+			lines = append(lines, " "+stBad.Render("▸ ")+stAccent.Render(fitPlain(item.Ref, 10))+
+				stDim.Render(fitPlain(item.When, 12)+truncatePlain(item.Subject, 60)))
+		}
 	}
 	return lines
 }
