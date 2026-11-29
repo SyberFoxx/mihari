@@ -49,6 +49,8 @@ func main() {
 	logPath := flag.String("log", "", "write diagnostics to this file instead of discarding them")
 	completions := flag.String("completions", "", "print a completion script: bash, zsh or fish")
 	github := flag.Bool("github", false, "ask gh for the last CI run of every repository")
+	snapshot := flag.Bool("snapshot", false, "print one frame as text and exit, for docs and screenshots")
+	size := flag.String("size", "118x34", "frame size for --snapshot, as WIDTHxHEIGHT")
 	flag.Parse()
 
 	if *completions != "" {
@@ -88,6 +90,16 @@ func main() {
 	}
 	if *github {
 		cfg.GitHub = true
+	}
+
+	if *snapshot {
+		width, height := parseSize(*size)
+		states, warnings := scan.All(scan.Options{Roots: cfg.Roots, Ignore: cfg.Ignore}, time.Now())
+		logWarnings(warnings)
+		ui.SetTheme(cfg.Theme)
+		fmt.Print(ui.Snapshot(states, cfgPath, width, height))
+		fmt.Println()
+		return
 	}
 
 	switch {
@@ -133,6 +145,39 @@ func main() {
 	}
 }
 
+// parseSize reads WIDTHxHEIGHT, falling back to a sensible frame.
+func parseSize(spec string) (int, int) {
+	parts := strings.SplitN(strings.ToLower(spec), "x", 2)
+	if len(parts) != 2 {
+		return 118, 34
+	}
+	width, height := 118, 34
+	if n, err := parsePositive(parts[0]); err == nil {
+		width = n
+	}
+	if n, err := parsePositive(parts[1]); err == nil {
+		height = n
+	}
+	return max(56, width), max(14, height)
+}
+
+func parsePositive(s string) (int, error) {
+	n := 0
+	if s == "" {
+		return 0, fmt.Errorf("empty")
+	}
+	for _, r := range s {
+		if r < '0' || r > '9' {
+			return 0, fmt.Errorf("not a number")
+		}
+		n = n*10 + int(r-'0')
+	}
+	if n <= 0 {
+		return 0, fmt.Errorf("not positive")
+	}
+	return n, nil
+}
+
 func usage() {
 	out := flag.CommandLine.Output()
 	fmt.Fprintf(out, `mihari — every git repository on this machine, on one screen.
@@ -144,6 +189,7 @@ Usage:
   mihari --once                 print a table and exit
   mihari --json                 print the snapshot as JSON
   mihari --serve 127.0.0.1:23234   serve the panel over SSH
+  mihari --snapshot --size 118x34  print one frame, for docs
 
 Flags:
 `)

@@ -1,55 +1,40 @@
 <div align="center">
 
-# mihari
+<img src="docs/title.svg" alt="mihari" width="320">
 
-**Every git repository on your machine, on one screen.**
+**Every git repository on this machine, on one screen.**
 
-Read-only. Five tabs. A braille chart, a year calendar, a command palette,
-themes, and a diff you can read side by side.
-
-`mihari` — 見張り, *the one who keeps watch*. One panel over every
-repository, and not a single command that can change one of them.
+Read-only by design: nothing here stages, commits, pushes or resets.
 
 [![ci](https://github.com/SyberFoxx/mihari/actions/workflows/ci.yml/badge.svg)](https://github.com/SyberFoxx/mihari/actions/workflows/ci.yml)
 [![release](https://img.shields.io/github/v/release/SyberFoxx/mihari?label=release)](https://github.com/SyberFoxx/mihari/releases/latest)
 ![go](https://img.shields.io/badge/go-1.24%2B-00ADD8?logo=go&logoColor=white)
+![license](https://img.shields.io/badge/license-MIT-2ec4b6)
+
+<img src="docs/screenshot.svg" alt="the panel: the repository list on the left, a summary with a braille chart and a year calendar on the right" width="100%">
 
 </div>
 
-```
-╭─ mihari ─────────────────────────────────────────────╮╭─ downlink · Summary ──────────────────────────────╮
-│ Proyectos                                          ││ 1 Summary  2 Changes  3 History  4 Branches  5 …  │
-│ ▸ downlink   main   ↑3↓0  2●  ▁▁▁▁█▃▁▁▁▁▅           ││                                                   │
-│   mh-overlay main   ok    ·   ▁▁▁▁▁▁▁▁▁█▁           ││ main  ·  ↑3 ahead                                 │
-│   nerea      main   ok    ·   ▁▁▁▁▁▁▁▁▁▁█           ││ path        ~/Proyectos/downlink                  │
-│ ~                                                  ││ upstream    origin/main                           │
-│   gamehost   feat/… ok    ·   ▁▁▁▁▁▁▁█▂▃▁           ││ last        1d ago · feat(diseno): el sistema…    │
-│ Documentos                                         ││                                                   │
-│   novela     main   ok    ·   ▁▁▁▁▁▁▁▁▁▂▁           ││ activity · 71 commits this year · peak 45 a week  │
-╰────────────────────────────────────────────────────╯│  this week ▰▰▰▰▰▰▰▱▱▱▱▱▱▱▱▱                        │
-                                                     │            ⢸⣿⣿⣧⣠⣾⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿   ⢸⣿⣿⣶⣄    │
-                                                     │            ⢸⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿   ⢸⣿⣿⣿⣿⣿   │
-                                                     │ Nov  Jan Feb Mar Apr May Jun Jul Aug Sep Oct Nov  │
-                                                     │ ····································▒······       │
-                                                     │ ·································█··░······       │
-                                                     ╰───────────────────────────────────────────────────╯
- ↑↓ repo · 1-5 tabs · J/K file · ctrl+d/u scroll · / filter · ctrl+k commands · y copy · t theme · q quit
-```
+## Why
 
-## What it does
+You have nine repositories, five of them half finished, and no idea which one
+you touched last week. `git status` answers for one directory at a time. A file
+manager shows folders, not branches.
 
-`mihari` walks the directories you configure, finds every git repository — a
-plain checkout, a worktree or a submodule — and reads it without writing a
-single byte.
+`mihari` answers the only question worth answering in the morning: **what is
+the state of everything, right now, and where should I put today.**
 
-- **Summary** — branch, upstream, ahead/behind, last commit, a 52-week braille
-  area chart, a 365-day contribution calendar, a this-week gauge and a stacked
-  bar with the weight of every kind of pending change.
-- **Changes** — every changed file with status and `+/-`, and its diff.
-  Wide panes get a **side-by-side view** with the real edit underlined.
-- **History** — the last 40 commits with author and relative date.
-- **Branches** — every local branch, its upstream and its last commit.
-- **Readme** — the repository README rendered as markdown, inside the panel.
+It reports. The surgery stays in `lazygit`, `gita` or plain `git`.
+
+## Five tabs
+
+| Tab | What it shows |
+|---|---|
+| **Summary** | branch, upstream, ahead/behind, last tag and how far you are past it, a 52-week braille area chart, a 365-day contribution calendar, a this-week gauge and a stacked bar with the weight of every kind of pending change |
+| **Changes** | every changed file with status and `+/-`, and its diff — side by side when the pane is wide, with the real edit underlined |
+| **History** | the last 40 commits with author and relative date |
+| **Branches** | every local branch, its upstream and its last commit |
+| **Readme** | the repository README rendered as markdown, inside the panel |
 
 ## Keys
 
@@ -60,7 +45,7 @@ single byte.
 | `tab` / `shift+tab` | cycle tabs |
 | `J` `K` | previous / next file |
 | `ctrl+d` / `ctrl+u` | scroll the diff or the readme |
-| `/` | filter repositories (fuzzy) |
+| `/` | filter repositories (fuzzy, ranked) |
 | `ctrl+k` | command palette |
 | `y` | copy path, branch or hash to the clipboard |
 | `o` | open the repository directory |
@@ -75,29 +60,43 @@ single byte.
 
 ## Install
 
+Every release ships a tarball per platform, plus `checksums.txt`:
+
 ```sh
-git clone https://github.com/SyberFoxx/mira
-cd mihari
-make install          # builds and copies to ~/.local/bin/mihari
-mira
+curl -L -O https://github.com/SyberFoxx/mihari/releases/latest/download/mihari_v1.0.0_linux_amd64.tar.gz
+sha256sum -c checksums.txt --ignore-missing
+tar xzf mihari_*.tar.gz && install -Dm755 mihari/mihari ~/.local/bin/mihari
 ```
 
-Requires Go 1.24+ to build. At runtime the only dependency is `git`.
+If you have a Go toolchain:
+
+```sh
+go install github.com/SyberFoxx/mihari@latest
+```
+
+Or build it yourself, which is how the released binaries are made:
+
+```sh
+git clone https://github.com/SyberFoxx/mihari
+cd mihari
+make install          # build, inject the version, copy to ~/.local/bin
+make dist             # cross-compile every target and write the checksums
+```
+
+Go 1.24+ to build. At runtime the only dependency is `git`.
 
 ## Other modes
 
 ```sh
-mihari                 # the panel
-mihari --once           # plain table, no TUI
-mihari --json           # the same snapshot as JSON
-mihari --roots /mnt/x   # scan another directory
-mihari --serve 23234    # serve the panel over SSH on 127.0.0.1:23234
-```
-
-```sh
+mihari                    # the panel
+mihari --once             # plain table, no TUI
+mihari --json             # the same snapshot as JSON
+mihari --roots /mnt/x     # scan another directory
+mihari --github           # ask gh for the last CI run of each repository
+mihari --serve 23234      # serve the panel over SSH on 127.0.0.1:23234
+mihari --log ~/.cache/mihari.log
 mihari --completions fish > ~/.config/fish/completions/mihari.fish
-mihari --log ~/.cache/mihari.log      # diagnostics when something looks wrong
-mihari --github                       # ask gh for the last CI run of each repo
+mihari --snapshot --size 118x34   # one frame of text, for docs
 ```
 
 `--serve` uses its own host key at `~/.config/mihari/ssh_host_ed25519` and binds
@@ -114,7 +113,8 @@ Written on first run to `~/.config/mihari/config.json`:
   "roots": ["/home/you"],
   "ignore": ["node_modules", ".cache", ".local", "target", "dist", "vendor"],
   "theme": "starlight",
-  "icons": "auto"
+  "icons": "auto",
+  "github": false
 }
 ```
 
@@ -124,7 +124,7 @@ Written on first run to `~/.config/mihari/config.json`:
 - `theme` — `starlight`, `catppuccin`, `tokyonight`, `gruvbox` or `nord`.
 - `icons` — `auto` asks fontconfig whether a Nerd Font is installed and falls
   back to plain text, so a stock terminal never shows boxes.
-- `github` — `true` adds the last CI run of each repository, read through `gh`.
+- `github` — adds the last CI run of each repository, read through `gh`.
 - `themes` — an array of your own palettes; each one needs `name`, `accent`,
   `accent2`, `dim`, `text`, `ok`, `warn`, `bad`, `selbg` and `selfg` as
   `#rrggbb`, and then it joins the `t` cycle.
@@ -134,34 +134,45 @@ Bad settings are reported on stderr instead of falling back in silence.
 ## Why read-only
 
 Every write in git has a failure mode that is silent and destructive: a
-`reset --hard`, a stray `checkout --`, a force push. A bug in a panel you
-built yourself, over your own repositories, is not a class of bug worth
-inviting.
+`reset --hard`, a stray `checkout --`, a force push. A bug in a panel you built
+yourself, over your own repositories, is not a class of bug worth inviting.
 
-So `mihari` reports; the surgery stays in `lazygit`, `gita` or plain `git`. The
-only file it ever writes is its own configuration.
+So `mihari` reports, and the surgery stays in a tool that has been reviewed by
+people who are not you at two in the morning. The only file it ever writes is
+its own configuration.
+
+## The name
+
+見張り — *mihari*, the one who keeps watch. One panel over every repository, and
+not a single command that can change one of them.
 
 ## Recording
 
 `demo.tape` is a [vhs](https://github.com/charmbracelet/vhs) script that
-records the panel. It needs `vhs` and `ttyd`, then:
+records the panel. It needs `vhs` and `ttyd`:
 
 ```sh
 vhs demo.tape        # writes demo.gif
 ```
 
+The screenshot above is generated from a real frame, without a browser:
+
+```sh
+mihari --snapshot --size 118x34 > /tmp/frame.ansi
+python3 scripts/ansi2svg.py /tmp/frame.ansi docs/screenshot.svg
+```
+
 ## Tests
 
 ```sh
-go test ./...
+go test ./...        # and: make race
 ```
 
 Discovery, the `git status --porcelain=v2` parser, week and day bucketing,
-fuzzy ranking, the diff pairing, every chart, every palette, the config
-round trip, a real `git init` scan, and the exact width of every rendered line
-are covered. CI runs the whole suite twice, once under `-race`. The layout tests assert that no pane
-ever wraps: a single column of drift shows up as a failure, not as a crooked
-box.
+fuzzy ranking, the diff pairing, every chart, every palette, the config round
+trip, a real `git init` scan, and the exact width of every rendered line are
+covered. CI runs the whole suite twice, once under `-race`, after `gofmt` and
+`go vet`.
 
 ## License
 

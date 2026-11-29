@@ -9,7 +9,7 @@ LDFLAGS := -s -w -X main.version=$(VERSION) -X main.commit=$(COMMIT) -X main.dat
 DIST    := dist
 TARGETS := linux/amd64 linux/arm64 darwin/amd64 darwin/arm64
 
-.PHONY: build test vet race fmt install dist clean
+.PHONY: build test vet race fmt install dist shot clean
 
 build:
 	go build -trimpath -ldflags "$(LDFLAGS)" -o $(BINARY) .
@@ -45,6 +45,11 @@ dist:
 		rm -rf $(DIST)/$$name; \
 	done
 	cd $(DIST) && sha256sum *.tar.gz > checksums.txt && cat checksums.txt
+
+# shot regenerates the README screenshot from a real frame.
+shot: build
+	COLORTERM=truecolor ./$(BINARY) --snapshot --size 118x34 > /tmp/mihari-frame.ansi
+	python3 scripts/ansi2svg.py /tmp/mihari-frame.ansi docs/screenshot.svg
 
 clean:
 	rm -f $(BINARY)
