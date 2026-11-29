@@ -7,7 +7,7 @@ import (
 
 	"github.com/charmbracelet/lipgloss"
 
-	"github.com/SyberFoxx/argos/internal/gitx"
+	"github.com/SyberFoxx/mihari/internal/gitx"
 )
 
 func demoStates(now time.Time) []gitx.State {

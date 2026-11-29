@@ -1,4 +1,4 @@
-module github.com/SyberFoxx/argos
+module github.com/SyberFoxx/mihari
 
 go 1.24.2
 

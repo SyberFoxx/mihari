@@ -9,8 +9,8 @@ import (
 
 	"github.com/charmbracelet/lipgloss"
 
-	"github.com/SyberFoxx/argos/internal/gitx"
-	"github.com/SyberFoxx/argos/internal/theme"
+	"github.com/SyberFoxx/mihari/internal/gitx"
+	"github.com/SyberFoxx/mihari/internal/theme"
 )
 
 var (
@@ -154,7 +154,7 @@ func (m Model) header() string {
 		}
 	}
 
-	left := gradient("argos", gradFrom, gradTo) + "  " + stDim.Render(fmt.Sprintf(
+	left := gradient("mihari", gradFrom, gradTo) + "  " + stDim.Render(fmt.Sprintf(
 		"%d repos · %d changed files · %d unpushed · %d idle >7d",
 		len(m.states), changed, ahead, idle))
 
@@ -203,15 +203,15 @@ func (m Model) leftPane(w, h int) string {
 		lines = []string{"", stDim.Render(" scanning…")}
 	}
 
-	title := "argos"
+	title := "mihari"
 	switch m.mode {
 	case modeFilter:
-		title = "argos · /" + m.query + "▏"
+		title = "mihari · /" + m.query + "▏"
 	case modePalette:
-		title = "argos"
+		title = "mihari"
 	default:
 		if m.query != "" {
-			title = "argos · /" + m.query
+			title = "mihari · /" + m.query
 		}
 	}
 	return frame(title, lines, w, h, false)
@@ -305,7 +305,7 @@ func (m Model) rightPane(w, h int) string {
 		for _, warning := range m.warnings {
 			lines = append(lines, stWarn.Render("  warning: "+warning))
 		}
-		return frame("argos", lines, w, h, true)
+		return frame("mihari", lines, w, h, true)
 	}
 
 	st := m.states[m.sel]

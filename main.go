@@ -19,10 +19,10 @@ import (
 	"github.com/charmbracelet/wish"
 	wishtea "github.com/charmbracelet/wish/bubbletea"
 
-	"github.com/SyberFoxx/argos/internal/config"
-	"github.com/SyberFoxx/argos/internal/gitx"
-	"github.com/SyberFoxx/argos/internal/scan"
-	"github.com/SyberFoxx/argos/internal/ui"
+	"github.com/SyberFoxx/mihari/internal/config"
+	"github.com/SyberFoxx/mihari/internal/gitx"
+	"github.com/SyberFoxx/mihari/internal/scan"
+	"github.com/SyberFoxx/mihari/internal/ui"
 )
 
 const version = "1.0.0"
@@ -37,7 +37,7 @@ func main() {
 	flag.Parse()
 
 	if *showVersion {
-		fmt.Println("argos", version)
+		fmt.Println("mihari", version)
 		return
 	}
 

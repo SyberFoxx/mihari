@@ -14,9 +14,9 @@ import (
 	"github.com/charmbracelet/bubbles/spinner"
 	tea "github.com/charmbracelet/bubbletea"
 
-	"github.com/SyberFoxx/argos/internal/gitx"
-	"github.com/SyberFoxx/argos/internal/scan"
-	"github.com/SyberFoxx/argos/internal/theme"
+	"github.com/SyberFoxx/mihari/internal/gitx"
+	"github.com/SyberFoxx/mihari/internal/scan"
+	"github.com/SyberFoxx/mihari/internal/theme"
 )
 
 type tabID int

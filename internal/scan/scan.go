@@ -5,8 +5,8 @@ import (
 	"sync"
 	"time"
 
-	"github.com/SyberFoxx/argos/internal/discover"
-	"github.com/SyberFoxx/argos/internal/gitx"
+	"github.com/SyberFoxx/mihari/internal/discover"
+	"github.com/SyberFoxx/mihari/internal/gitx"
 )
 
 // workers bounds how many git processes run at once.

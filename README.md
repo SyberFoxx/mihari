@@ -1,19 +1,21 @@
 <div align="center">
 
-# argos
+# mihari
 
 **Every git repository on your machine, on one screen.**
 
 Read-only. Five tabs. A braille chart, a year calendar, a command palette,
 themes, and a diff you can read side by side.
 
-`argos` — after Argus Panoptes, the giant of the hundred eyes. One panel,
-a hundred eyes: the name says the only thing it does, which is look.
+`mihari` — 見張り, *the one who keeps watch*. One panel over every
+repository, and not a single command that can change one of them.
+
+[![ci](https://github.com/SyberFoxx/mihari/actions/workflows/ci.yml/badge.svg)](https://github.com/SyberFoxx/mihari/actions/workflows/ci.yml)
 
 </div>
 
 ```
-╭─ argos ─────────────────────────────────────────────╮╭─ downlink · Summary ──────────────────────────────╮
+╭─ mihari ─────────────────────────────────────────────╮╭─ downlink · Summary ──────────────────────────────╮
 │ Proyectos                                          ││ 1 Summary  2 Changes  3 History  4 Branches  5 …  │
 │ ▸ downlink   main   ↑3↓0  2●  ▁▁▁▁█▃▁▁▁▁▅           ││                                                   │
 │   mh-overlay main   ok    ·   ▁▁▁▁▁▁▁▁▁█▁           ││ main  ·  ↑3 ahead                                 │
@@ -34,7 +36,7 @@ a hundred eyes: the name says the only thing it does, which is look.
 
 ## What it does
 
-`argos` walks the directories you configure, finds every git repository — a
+`mihari` walks the directories you configure, finds every git repository — a
 plain checkout, a worktree or a submodule — and reads it without writing a
 single byte.
 
@@ -71,8 +73,8 @@ single byte.
 
 ```sh
 git clone https://github.com/SyberFoxx/mira
-cd argos
-make install          # builds and copies to ~/.local/bin/argos
+cd mihari
+make install          # builds and copies to ~/.local/bin/mihari
 mira
 ```
 
@@ -81,19 +83,19 @@ Requires Go 1.24+ to build. At runtime the only dependency is `git`.
 ## Other modes
 
 ```sh
-argos                 # the panel
-argos --once           # plain table, no TUI
-argos --json           # the same snapshot as JSON
-argos --roots /mnt/x   # scan another directory
-argos --serve 23234    # serve the panel over SSH on 127.0.0.1:23234
+mihari                 # the panel
+mihari --once           # plain table, no TUI
+mihari --json           # the same snapshot as JSON
+mihari --roots /mnt/x   # scan another directory
+mihari --serve 23234    # serve the panel over SSH on 127.0.0.1:23234
 ```
 
-`--serve` uses its own host key at `~/.config/argos/ssh_host_ed25519` and binds
+`--serve` uses its own host key at `~/.config/mihari/ssh_host_ed25519` and binds
 to the loopback address unless you give an explicit host.
 
 ## Configuration
 
-Written on first run to `~/.config/argos/config.json`:
+Written on first run to `~/.config/mihari/config.json`:
 
 ```json
 {
@@ -118,7 +120,7 @@ Every write in git has a failure mode that is silent and destructive: a
 built yourself, over your own repositories, is not a class of bug worth
 inviting.
 
-So `argos` reports; the surgery stays in `lazygit`, `gita` or plain `git`. The
+So `mihari` reports; the surgery stays in `lazygit`, `gita` or plain `git`. The
 only file it ever writes is its own configuration.
 
 ## Tests
