@@ -31,11 +31,12 @@ const (
 	tabBranches
 	tabReadme
 	tabTasks
+	tabGraph
 	tabTimeline
 	tabCount
 )
 
-var tabNames = [tabCount]string{"Summary", "Changes", "History", "Branches", "Readme", "Tasks", "Timeline"}
+var tabNames = [tabCount]string{"Summary", "Changes", "History", "Branches", "Readme", "Tasks", "Graph", "Timeline"}
 
 // mode is which surface owns the keyboard.
 type mode int
@@ -75,6 +76,12 @@ type detailMsg struct {
 	idx   int
 	st    gitx.State
 	tasks tasks.List
+}
+
+type graphMsg struct {
+	idx  int
+	path string
+	body string
 }
 
 type remoteMsg struct {
@@ -153,6 +160,8 @@ type Model struct {
 	remoteData   hub.Data
 	remoteFor    string
 	remoteReadme string
+	graphBody    string
+	graphFor     string
 	branchSel    int
 	branchBody   string
 	branchFor    string
@@ -414,6 +423,12 @@ func (m Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 				m.commitSel = 0
 				return m, m.loadCommit(m.sel)
 			}
+		}
+		return m, nil
+
+	case graphMsg:
+		if msg.idx == m.sel {
+			m.graphFor, m.graphBody = msg.path, msg.body
 		}
 		return m, nil
 
@@ -813,6 +828,8 @@ func (m Model) selectRepo(idx int) (tea.Model, tea.Cmd) {
 	m.hubLoading = false
 	m.remoteData = hub.Data{}
 	m.remoteFor = ""
+	m.graphBody = ""
+	m.graphFor = ""
 	m.remoteReadme = ""
 	m.branchSel = 0
 	m.branchBody = ""
@@ -840,6 +857,8 @@ func (m Model) setTab(tab tabID) (tea.Model, tea.Cmd) {
 			return m, m.loadRemote(m.sel)
 		}
 		return m, m.loadReadme(m.sel)
+	case tabGraph:
+		return m, m.loadGraph(m.sel)
 	case tabHistory:
 		if len(m.states) > 0 && m.states[m.sel].Remote {
 			return m, m.loadRemote(m.sel)
@@ -857,6 +876,8 @@ func (m Model) toggleGithub() (Model, tea.Cmd) {
 	m.hubLoading = false
 	m.remoteData = hub.Data{}
 	m.remoteFor = ""
+	m.graphBody = ""
+	m.graphFor = ""
 	m.remoteReadme = ""
 	m.branchSel = 0
 	m.branchBody = ""
@@ -870,6 +891,8 @@ func (m Model) toggleGithub() (Model, tea.Cmd) {
 	m.hubFor = ""
 	m.remoteData = hub.Data{}
 	m.remoteFor = ""
+	m.graphBody = ""
+	m.graphFor = ""
 
 	if !m.github {
 		return m.toastCmd("github off", false)
@@ -909,6 +932,21 @@ func (m Model) loadBranchDiff(idx int) tea.Cmd {
 	base, repoPath := st.Base, st.Path
 	return func() tea.Msg {
 		return branchMsg{idx: idx, branch: branch.Name, body: gitx.BranchDiff(repoPath, base, branch.Name)}
+	}
+}
+
+// loadGraph draws the topology of every branch.
+func (m Model) loadGraph(idx int) tea.Cmd {
+	if idx < 0 || idx >= len(m.states) || m.states[idx].Remote {
+		return nil
+	}
+	st := m.states[idx]
+	if m.graphFor == st.Path && m.graphBody != "" {
+		return nil
+	}
+	repoPath := st.Path
+	return func() tea.Msg {
+		return graphMsg{idx: idx, path: repoPath, body: gitx.Graph(repoPath, 200)}
 	}
 }
 

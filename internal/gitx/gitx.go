@@ -350,6 +350,21 @@ func BranchDiff(repoPath, base, branch string) string {
 	return clipDiff(string(out))
 }
 
+// Graph is the commit topology of every branch, drawn by git itself. The
+// lanes are not ours: they come from git log --graph, which is the only
+// implementation that is guaranteed to match the real history.
+func Graph(repoPath string, lines int) string {
+	if lines < 10 {
+		lines = 10
+	}
+	out, err := run(repoPath, 20*time.Second, "log", "--graph", "--all", "--decorate",
+		"--oneline", "--no-color", "-n", strconv.Itoa(lines), "--date-order")
+	if err != nil {
+		return "cannot draw the graph: " + shortErr(err)
+	}
+	return strings.TrimRight(string(out), "\n")
+}
+
 // RemoteBranches lists the branches that exist on origin.
 func RemoteBranches(repoPath string, timeout time.Duration) ([]RemoteBranch, error) {
 	out, err := run(repoPath, timeout, "ls-remote", "--heads", "origin")

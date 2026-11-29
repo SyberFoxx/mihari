@@ -374,6 +374,8 @@ func (m Model) rightPane(w, h int) string {
 		body = readmeLines(text, avail, m.readmeOffset)
 	case tabTasks:
 		body = m.tasksLines(avail)
+	case tabGraph:
+		body = m.graphLines(st, avail)
 	case tabTimeline:
 		body = m.timelineLines(avail)
 	}
@@ -789,6 +791,53 @@ func (m Model) tasksLines(avail int) []string {
 		lines = append(lines, " "+stOk.Render("✓ nothing pending"))
 	}
 	return lines
+}
+
+// graphLines draws the topology git reports, coloured.
+func (m Model) graphLines(st gitx.State, avail int) []string {
+	if st.Remote {
+		return []string{"", stDim.Render("  the graph needs a clone")}
+	}
+	if m.graphBody == "" {
+		return []string{"", stDim.Render("  drawing the graph…")}
+	}
+	if strings.HasPrefix(m.graphBody, "cannot") {
+		return []string{"", " " + stBad.Render(m.graphBody)}
+	}
+
+	rows := strings.Split(m.graphBody, "\n")
+	height := max(3, avail)
+	offset := clamp(m.diffOffset, 0, max(0, len(rows)-height))
+	visible := rows[offset:min(len(rows), offset+height)]
+
+	lines := make([]string, 0, len(visible)+1)
+	lines = append(lines, " "+stDim.Render(fmt.Sprintf(
+		"%d rows · every branch · ctrl+d/u scroll", len(rows))))
+	for _, row := range visible {
+		lines = append(lines, " "+graphLine(row))
+	}
+	return lines
+}
+
+// graphLine paints one row: lanes, hash, decorations and subject.
+func graphLine(row string) string {
+	// The lane part is whatever git drew before the hash.
+	cut := 0
+	for cut < len(row) && strings.ContainsRune("*|\\/_ ", rune(row[cut])) {
+		cut++
+	}
+	lane, rest := row[:cut], row[cut:]
+	if strings.TrimSpace(lane) == "" {
+		return stText.Render(row)
+	}
+
+	out := stAccent.Render(lane)
+	if i := strings.Index(rest, " ("); i >= 0 {
+		out += stText.Render(rest[:i]) + stWarn.Render(rest[i:])
+	} else {
+		out += stText.Render(rest)
+	}
+	return out
 }
 
 // timelineLines merges the recent commits of every repository on one axis.

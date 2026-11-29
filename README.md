@@ -41,6 +41,7 @@ It reports. The surgery stays in `lazygit`, `gita` or plain `git`.
 | **Changes** | every changed file with status and `+/-`, and its diff — side by side when the pane is wide, with the real edit underlined |
 | **History** | the last 40 commits with author and relative date |
 | **Branches** | every local branch, its upstream and its last commit — plus the branches that never merged into the trunk and every stash |
+| **Graph** | the commit topology of every branch, drawn by `git log --graph` and coloured here — lanes, merges, tags and where each branch sits |
 | **Readme** | the repository README rendered as markdown, inside the panel |
 | **Tasks** | the work a repository declares in `odd/tasks/*.md`, with the pending count in the tab bar |
 | **Timeline** | every repository's recent commits on one axis — the view no single-repo client can offer. `/` searches commit messages across every repository |
@@ -138,9 +139,9 @@ leaves the column empty.
 
 ## The tab bar
 
-Seven tabs, grouped in two: what this repository is doing (`Summary`,
+Eight tabs, grouped in two: what this repository is doing (`Summary`,
 `Changes`, `History`, `Branches`) and what surrounds it (`Readme`, `Tasks`,
-`Timeline`). The bar lays itself out to fit the pane — one row if it can, two
+`Graph`, `Timeline`). The bar lays itself out to fit the pane — one row if it can, two
 if it must, dropping counters and then numbers before it ever clips a tab.
 
 ## Configuration
