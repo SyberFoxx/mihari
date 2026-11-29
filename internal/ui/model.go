@@ -611,11 +611,16 @@ func (m Model) handleKey(key tea.KeyMsg) (tea.Model, tea.Cmd) {
 		return m.openLazygit()
 
 	case "ctrl+g":
-		return m.toggleGithub()
+		model, cmd := m.toggleGithub()
+		return model, tea.Batch(cmd, model.fetch(), model.spinner.Tick)
 
 	case "ctrl+s":
 		m.scope = (m.scope + 1) % len(scopeNames)
 		m.sel = m.firstVisible()
+		if m.scope == scopeGithub && !m.github {
+			model, cmd := m.toggleGithub()
+			return model, tea.Batch(cmd, model.fetch(), model.spinner.Tick)
+		}
 		return m.toastCmd("scope · "+scopeNames[m.scope], false)
 
 	case "!":
@@ -845,7 +850,7 @@ func (m Model) setTab(tab tabID) (tea.Model, tea.Cmd) {
 }
 
 // toggleGithub turns the host view on or off without restarting.
-func (m Model) toggleGithub() (tea.Model, tea.Cmd) {
+func (m Model) toggleGithub() (Model, tea.Cmd) {
 	m.github = !m.github
 	m.hubInfo = hub.Info{}
 	m.hubFor = ""
@@ -860,11 +865,14 @@ func (m Model) toggleGithub() (tea.Model, tea.Cmd) {
 	if m.onGithub != nil {
 		m.onGithub(m.github)
 	}
+	m.loading = true
+	m.hubInfo = hub.Info{}
+	m.hubFor = ""
+	m.remoteData = hub.Data{}
+	m.remoteFor = ""
+
 	if !m.github {
 		return m.toastCmd("github off", false)
-	}
-	if m.tab == tabBranches {
-		return m.toastCmd("github on · asking the host", false)
 	}
 	if !hub.Enabled() {
 		return m.toastCmd("github on · gh is not installed", true)
@@ -1183,10 +1191,15 @@ func (m Model) runAction(action string) (tea.Model, tea.Cmd) {
 		}
 		return m.toastCmd("branch copied", false)
 	case "Toggle github":
-		return m.toggleGithub()
+		model, cmd := m.toggleGithub()
+		return model, tea.Batch(cmd, model.fetch(), model.spinner.Tick)
 	case "Cycle scope: all, local, github":
 		m.scope = (m.scope + 1) % len(scopeNames)
 		m.sel = m.firstVisible()
+		if m.scope == scopeGithub && !m.github {
+			model, cmd := m.toggleGithub()
+			return model, tea.Batch(cmd, model.fetch(), model.spinner.Tick)
+		}
 		return m.toastCmd("scope · "+scopeNames[m.scope], false)
 	case "Clear filter":
 		m.query = ""

@@ -176,3 +176,19 @@ func TestScopeNarrowsTheWorld(t *testing.T) {
 		t.Errorf("a remote repository is never 'attention': got %d", got)
 	}
 }
+
+func TestEmptyListExplainsItself(t *testing.T) {
+	for _, tc := range []struct {
+		m    Model
+		want string
+	}{
+		{Model{scope: scopeGithub}, "ctrl+g"},
+		{Model{scope: scopeGithub, github: true, loading: true}, "asking github"},
+		{Model{scope: scopeLocal, attention: true}, "nothing needs a decision"},
+		{Model{query: "zzz"}, "no repository matches"},
+	} {
+		if got := tc.m.emptyListHint(); !strings.Contains(got, tc.want) {
+			t.Errorf("hint = %q, want it to mention %q", got, tc.want)
+		}
+	}
+}

@@ -207,7 +207,7 @@ func (m Model) leftPane(w, h int) string {
 
 	visible := m.visible()
 	if len(visible) == 0 {
-		lines = append(lines, "", stDim.Render("  no repository matches"))
+		lines = append(lines, "", stWarn.Render("  "+m.emptyListHint()))
 	}
 
 	grouped := m.sortMode == sortGroup
@@ -694,6 +694,23 @@ func (m Model) historyLines(st gitx.State) []string {
 		lines = append(lines, " "+diffLine(raw))
 	}
 	return lines
+}
+
+// emptyListHint explains an empty list instead of leaving it blank.
+func (m Model) emptyListHint() string {
+	switch {
+	case m.scope == scopeGithub && !m.github:
+		return "github view is off · press ctrl+g"
+	case m.scope == scopeGithub && m.loading:
+		return "asking github…"
+	case m.scope == scopeGithub:
+		return "no repository only on github"
+	case m.attention:
+		return "nothing needs a decision"
+	case m.query != "":
+		return "no repository matches " + m.query
+	}
+	return "no repositories found"
 }
 
 // remoteHistory lists commits read from the host, not from the disk.
