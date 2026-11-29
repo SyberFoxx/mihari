@@ -1,0 +1,715 @@
+package ui
+
+import (
+	"fmt"
+	"strconv"
+	"strings"
+	"time"
+	"unicode/utf8"
+
+	"github.com/charmbracelet/lipgloss"
+
+	"github.com/SyberFoxx/repos/internal/gitx"
+)
+
+var (
+	colAccent = lipgloss.AdaptiveColor{Light: "25", Dark: "39"}
+	colDim    = lipgloss.AdaptiveColor{Light: "245", Dark: "240"}
+	colText   = lipgloss.AdaptiveColor{Light: "235", Dark: "252"}
+	colOk     = lipgloss.AdaptiveColor{Light: "28", Dark: "42"}
+	colWarn   = lipgloss.AdaptiveColor{Light: "130", Dark: "214"}
+	colBad    = lipgloss.AdaptiveColor{Light: "124", Dark: "203"}
+	colSelBg  = lipgloss.AdaptiveColor{Light: "152", Dark: "24"}
+)
+
+var (
+	stTitle  = lipgloss.NewStyle().Bold(true).Foreground(colAccent)
+	stAccent = lipgloss.NewStyle().Foreground(colAccent)
+	stDim    = lipgloss.NewStyle().Foreground(colDim)
+	stText   = lipgloss.NewStyle().Foreground(colText)
+	stOk     = lipgloss.NewStyle().Foreground(colOk)
+	stWarn   = lipgloss.NewStyle().Foreground(colWarn)
+	stBad    = lipgloss.NewStyle().Foreground(colBad)
+	stSel    = lipgloss.NewStyle().Background(colSelBg).Bold(true)
+)
+
+const listWidth = 46
+
+// View draws the whole panel.
+func (m Model) View() string {
+	if m.w <= 0 || m.h <= 0 {
+		return "repos · starting…"
+	}
+	if m.w < 56 || m.h < 14 {
+		return fmt.Sprintf("repos · terminal too small (%d×%d)\nneed at least 56×14", m.w, m.h)
+	}
+
+	leftW := listWidth
+	if rest := m.w - leftW; rest < 40 {
+		leftW = max(30, m.w-40)
+	}
+	bodyH := max(6, m.h-2)
+
+	var body string
+	if m.help {
+		body = m.helpPane(m.w, bodyH)
+	} else {
+		body = lipgloss.JoinHorizontal(lipgloss.Top,
+			m.leftPane(leftW, bodyH),
+			m.rightPane(m.w-leftW, bodyH),
+		)
+	}
+
+	return m.header() + "\n" + body + "\n" + m.footer()
+}
+
+func (m Model) header() string {
+	now := m.fetchedAt
+	if now.IsZero() {
+		now = time.Now()
+	}
+
+	changed, ahead, idle := 0, 0, 0
+	for _, st := range m.states {
+		changed += st.Dirty
+		ahead += st.Ahead
+		if !st.Last.When.IsZero() && now.Sub(st.Last.When) > 7*24*time.Hour {
+			idle++
+		}
+	}
+
+	left := gradient("repos", "#4f9cf9", "#2ec4b6") + "  " + stDim.Render(fmt.Sprintf(
+		"%d repos · %d changed files · %d unpushed · %d idle >7d",
+		len(m.states), changed, ahead, idle))
+
+	right := ""
+	if m.loading {
+		right = stAccent.Render("scanning…")
+	} else if !m.fetchedAt.IsZero() {
+		right = stDim.Render("scanned " + m.fetchedAt.Format("15:04:05"))
+	}
+
+	gap := m.w - lipgloss.Width(left) - lipgloss.Width(right)
+	if gap < 1 {
+		gap = 1
+	}
+	return clipStyled(left+strings.Repeat(" ", gap)+right, m.w)
+}
+
+func (m Model) leftPane(w, h int) string {
+	inner := w - 2
+	var lines []string
+	group := ""
+
+	for i, st := range m.states {
+		if st.Group != group {
+			group = st.Group
+			if len(lines) > 0 {
+				lines = append(lines, "")
+			}
+			lines = append(lines, stDim.Render(" "+group))
+		}
+
+		if i == m.sel {
+			lines = append(lines, stSel.Render(fitPlain("▸ "+repoRowPlain(st, inner-2), inner)))
+			continue
+		}
+		lines = append(lines, "  "+repoRowColored(st, inner-2))
+	}
+
+	if len(lines) == 0 {
+		lines = []string{"", stDim.Render(" scanning…")}
+	}
+	return frame("repos", lines, w, h, false)
+}
+
+// row is one repository row, already fitted to its columns.
+type row struct {
+	name   string
+	branch string
+	sync   string
+	dirty  string
+	weeks  []int
+	sparkW int
+}
+
+func newRow(st gitx.State, width int) row {
+	branch := st.Branch
+	if st.Detached {
+		branch = "detached"
+	}
+	if branch == "" {
+		branch = "—"
+	}
+
+	sync := "—"
+	switch {
+	case st.Ahead > 0 || st.Behind > 0:
+		sync = fmt.Sprintf("↑%d↓%d", st.Ahead, st.Behind)
+	case st.Upstream != "":
+		sync = "ok"
+	}
+
+	dirty := "·"
+	if st.Dirty > 0 {
+		dirty = fmt.Sprintf("%d●", st.Dirty)
+	}
+
+	// 12 name + 1 + 7 branch + 1 + 5 sync + 1 + 3 dirty + 1 = 31
+	return row{
+		name:   fitPlain(st.Name, 12),
+		branch: fitPlain(branch, 7),
+		sync:   fitPlain(sync, 5),
+		dirty:  fitPlain(dirty, 3),
+		weeks:  st.WeekCounts,
+		sparkW: max(4, width-31),
+	}
+}
+
+func (r row) plain() string {
+	return r.name + " " + r.branch + " " + r.sync + " " + r.dirty + " " + sparkTail(r.weeks, r.sparkW)
+}
+
+func repoRowPlain(st gitx.State, width int) string {
+	return newRow(st, width).plain()
+}
+
+func repoRowColored(st gitx.State, width int) string {
+	r := newRow(st, width)
+
+	nameStyle := stText
+	dirtyStyle := stDim
+	if st.Dirty > 0 {
+		nameStyle = stWarn.Bold(true)
+		dirtyStyle = stWarn
+	}
+	if st.Conflicts > 0 {
+		dirtyStyle = stBad.Bold(true)
+	}
+
+	syncStyle := stDim
+	if st.Ahead > 0 || st.Behind > 0 {
+		syncStyle = stWarn
+	}
+
+	return nameStyle.Render(r.name) + " " +
+		stDim.Render(r.branch) + " " +
+		syncStyle.Render(r.sync) + " " +
+		dirtyStyle.Render(r.dirty) + " " +
+		sparkStyled(r.weeks, r.sparkW)
+}
+
+func (m Model) rightPane(w, h int) string {
+	if len(m.states) == 0 {
+		lines := []string{
+			"",
+			stDim.Render("  no repositories found"),
+			"",
+			stDim.Render("  config: " + m.cfgPath),
+			stDim.Render("  add the directory that holds them to \"roots\""),
+		}
+		for _, warning := range m.warnings {
+			lines = append(lines, stWarn.Render("  warning: "+warning))
+		}
+		return frame("repos", lines, w, h, true)
+	}
+
+	st := m.states[m.sel]
+	inner := w - 2
+	innerH := h - 2
+
+	var body []string
+	switch m.tab {
+	case tabSummary:
+		body = m.summaryLines(st)
+	case tabChanges:
+		body = m.changesLines(st, inner, innerH-2)
+	case tabHistory:
+		body = m.historyLines(st)
+	case tabBranches:
+		body = m.branchesLines(st)
+	}
+
+	lines := append([]string{m.tabBar(), ""}, body...)
+	return frame(st.Name+"  ·  "+tabNames[m.tab], lines, w, h, true)
+}
+
+func (m Model) tabBar() string {
+	var counts [tabCount]int
+	if len(m.states) > 0 {
+		counts[tabChanges] = m.states[m.sel].Dirty
+	}
+
+	parts := make([]string, 0, tabCount)
+	for i := 0; i < int(tabCount); i++ {
+		label := fmt.Sprintf(" %d %s", i+1, tabNames[i])
+		if counts[i] > 0 {
+			label += fmt.Sprintf(" %d", counts[i])
+		}
+		label += " "
+		if tabID(i) == m.tab {
+			parts = append(parts, stSel.Render(label))
+			continue
+		}
+		parts = append(parts, stDim.Render(label))
+	}
+	return " " + strings.Join(parts, "")
+}
+
+func (m Model) summaryLines(st gitx.State) []string {
+	now := m.fetchedAt
+	if now.IsZero() {
+		now = time.Now()
+	}
+
+	branch := st.Branch
+	if st.Detached {
+		branch = "detached HEAD"
+	}
+	if branch == "" {
+		branch = "no branch"
+	}
+
+	sync := "no upstream"
+	if st.Upstream != "" {
+		switch {
+		case st.Ahead > 0 && st.Behind > 0:
+			sync = fmt.Sprintf("↑%d ahead · ↓%d behind", st.Ahead, st.Behind)
+		case st.Ahead > 0:
+			sync = fmt.Sprintf("↑%d ahead", st.Ahead)
+		case st.Behind > 0:
+			sync = fmt.Sprintf("↓%d behind", st.Behind)
+		default:
+			sync = "up to date"
+		}
+	}
+
+	last := "no commits yet"
+	if !st.Last.When.IsZero() {
+		last = fmt.Sprintf("%s ago · %s", ago(st.Last.When, now), st.Last.Subject)
+	}
+
+	lines := []string{
+		" " + stAccent.Render(branch) + stDim.Render("  ·  "+sync),
+		kv("path", st.Path),
+		kv("upstream", orDash(st.Upstream)),
+		kv("branches", fmt.Sprintf("%d local", len(st.Branches))),
+		kv("commits", fmt.Sprintf("%d in the last 84 days", sumOf(st.Heat))),
+		kv("last", last),
+		"",
+	}
+
+	peak := maxOf(st.WeekCounts)
+	lines = append(lines, " "+stDim.Render(fmt.Sprintf("activity · last 12 weeks · peak %d commits", peak)))
+	for _, row := range bars(st.WeekCounts, 4) {
+		lines = append(lines, "  "+stAccent.Render(row))
+	}
+	axis := "12w" + strings.Repeat(" ", max(1, len(st.WeekCounts)-6)) + "now"
+	lines = append(lines, "  "+stDim.Render(axis))
+
+	lines = append(lines, "", " "+stDim.Render("heatmap · last 84 days"))
+	for _, row := range heat(st.Heat, len(st.Heat)/7) {
+		lines = append(lines, "  "+stAccent.Render(row))
+	}
+
+	lines = append(lines, "", kv("changed", m.breakdown(st)))
+
+	if st.Err != "" {
+		lines = append(lines, "", " "+stBad.Render(st.Err))
+	}
+	return lines
+}
+
+func (m Model) breakdown(st gitx.State) string {
+	if st.Dirty == 0 {
+		return stOk.Render("clean working tree")
+	}
+	var parts []string
+	add := func(n int, label string, style lipgloss.Style) {
+		if n > 0 {
+			parts = append(parts, style.Render(fmt.Sprintf("%d %s", n, label)))
+		}
+	}
+	add(st.Modified, "modified", stWarn)
+	add(st.Added, "added", stOk)
+	add(st.Deleted, "deleted", stBad)
+	add(st.Renamed, "renamed", stAccent)
+	add(st.Untracked, "untracked", stDim)
+	add(st.Conflicts, "conflicts", stBad)
+	return strings.Join(parts, stDim.Render(" · "))
+}
+
+func (m Model) historyLines(st gitx.State) []string {
+	if len(st.Recent) == 0 {
+		return []string{"", stDim.Render("  no commits yet")}
+	}
+
+	now := m.fetchedAt
+	if now.IsZero() {
+		now = time.Now()
+	}
+
+	lines := []string{stDim.Render(" " + fitPlain("commit", 8) + fitPlain("when", 6) + fitPlain("author", 14) + "subject")}
+	for _, c := range st.Recent {
+		hash := c.Hash
+		if len(hash) > 7 {
+			hash = hash[:7]
+		}
+		subject := c.Subject
+		if subject == "" {
+			subject = "(no subject)"
+		}
+		lines = append(lines, " "+stAccent.Render(fitPlain(hash, 8))+stText.Render(fitPlain(ago(c.When, now), 6))+stDim.Render(fitPlain(c.Author, 14))+stText.Render(subject))
+	}
+	return lines
+}
+
+func (m Model) branchesLines(st gitx.State) []string {
+	if len(st.Branches) == 0 {
+		return []string{"", stDim.Render("  no local branches yet")}
+	}
+
+	now := m.fetchedAt
+	if now.IsZero() {
+		now = time.Now()
+	}
+
+	lines := []string{stDim.Render(" " + fitPlain("", 2) + fitPlain("branch", 26) + fitPlain("upstream", 18) + fitPlain("when", 6) + "subject")}
+	for _, b := range st.Branches {
+		mark := " "
+		style := stText
+		if b.Current {
+			mark = "*"
+			style = stAccent
+		}
+		lines = append(lines, " "+stAccent.Render(mark)+style.Render(fitPlain(b.Name, 26))+stDim.Render(fitPlain(orDash(b.Upstream), 18)+fitPlain(ago(b.When, now), 6))+stDim.Render(b.Subject))
+	}
+	return lines
+}
+
+func (m Model) changesLines(st gitx.State, inner, avail int) []string {
+	if len(st.Files) == 0 {
+		return []string{"", stOk.Render("  clean working tree")}
+	}
+
+	lines := []string{" " + stDim.Render(fmt.Sprintf("%d changed files", len(st.Files)))}
+
+	const maxRows = 8
+	shown := min(len(st.Files), maxRows)
+	pathW := max(16, inner-14)
+
+	for i := 0; i < shown; i++ {
+		f := st.Files[i]
+		counts := ""
+		if f.Add > 0 || f.Del > 0 {
+			counts = fmt.Sprintf("+%d −%d", f.Add, f.Del)
+		} else if f.Untracked {
+			counts = "new"
+		}
+
+		line := " " + stDim.Render(string(f.Kind)) + " " +
+			stText.Render(fitPlain(f.Path, pathW)) + " " + stDim.Render(counts)
+		if i == m.fileSel {
+			plain := " " + string(f.Kind) + " " + fitPlain(f.Path, pathW) + " " + counts
+			line = stSel.Render(fitPlain(plain, inner))
+		}
+		lines = append(lines, line)
+	}
+	if len(st.Files) > shown {
+		lines = append(lines, stDim.Render(fmt.Sprintf("  +%d more", len(st.Files)-shown)))
+	}
+
+	lines = append(lines, stDim.Render(" "+strings.Repeat("─", max(4, inner-2))))
+
+	if m.diffFor == "" {
+		lines = append(lines, stDim.Render(" diff …"))
+		return lines
+	}
+
+	lines = append(lines, " "+stDim.Render("diff · "+m.diffFor))
+
+	diffLines := strings.Split(m.diffBody, "\n")
+	height := max(3, avail-len(lines))
+	offset := clamp(m.diffOffset, 0, max(0, len(diffLines)-height))
+
+	for _, raw := range diffLines[offset:min(len(diffLines), offset+height)] {
+		lines = append(lines, " "+diffLine(raw))
+	}
+	if len(diffLines) > offset+height {
+		lines = append(lines, stDim.Render(fmt.Sprintf("  … %d more lines · ctrl+d", len(diffLines)-(offset+height))))
+	}
+	return lines
+}
+
+func diffLine(line string) string {
+	switch {
+	case strings.HasPrefix(line, "+++"), strings.HasPrefix(line, "---"),
+		strings.HasPrefix(line, "diff --git"), strings.HasPrefix(line, "index "):
+		return stDim.Render(line)
+	case strings.HasPrefix(line, "@@"):
+		return stAccent.Render(line)
+	case strings.HasPrefix(line, "+"):
+		return stOk.Render(line)
+	case strings.HasPrefix(line, "-"):
+		return stBad.Render(line)
+	}
+	return stText.Render(line)
+}
+
+func (m Model) footer() string {
+	keys := "↑↓ repo · 1-4 tabs · J/K file · ctrl+d/u scroll · r rescan · ? keys · q quit"
+	line := stDim.Render(" " + keys)
+
+	if m.loading {
+		line += stAccent.Render("   scanning…")
+	}
+	if len(m.warnings) > 0 {
+		line += stWarn.Render("   " + m.warnings[0])
+	}
+	if len(m.states) > 0 && m.states[m.sel].Err != "" {
+		line += stBad.Render("   " + m.states[m.sel].Err)
+	}
+	return clipStyled(line, m.w)
+}
+
+func frame(title string, lines []string, w, h int, focused bool) string {
+	w = max(w, 10)
+	h = max(h, 5)
+	innerW, innerH := w-2, h-2
+
+	titleStyle := stDim
+	if focused {
+		titleStyle = stTitle
+	}
+	head := truncatePlain(title, max(1, innerW-4))
+	rule := max(0, innerW-3-len([]rune(head)))
+
+	var b strings.Builder
+	b.WriteString(stDim.Render("╭─"))
+	b.WriteString(titleStyle.Render(" " + head + " "))
+	b.WriteString(stDim.Render(strings.Repeat("─", rule) + "╮"))
+	b.WriteString("\n")
+
+	for i := 0; i < innerH; i++ {
+		content := ""
+		if i < len(lines) {
+			content = lines[i]
+		}
+		b.WriteString(stDim.Render("│"))
+		b.WriteString(clipStyled(content, innerW))
+		b.WriteString(stDim.Render("│"))
+		if i < innerH-1 {
+			b.WriteString("\n")
+		}
+	}
+	b.WriteString("\n")
+	b.WriteString(stDim.Render("╰" + strings.Repeat("─", innerW) + "╯"))
+	return b.String()
+}
+
+func kv(key, value string) string {
+	return " " + stDim.Render(fitPlain(key, 10)) + stText.Render(value)
+}
+
+func orDash(s string) string {
+	if strings.TrimSpace(s) == "" {
+		return "—"
+	}
+	return s
+}
+
+func ago(t, now time.Time) string {
+	if t.IsZero() {
+		return "—"
+	}
+	d := now.Sub(t)
+	switch {
+	case d < time.Minute:
+		return "now"
+	case d < time.Hour:
+		return fmt.Sprintf("%dm", int(d.Minutes()))
+	case d < 24*time.Hour:
+		return fmt.Sprintf("%dh", int(d.Hours()))
+	case d < 60*24*time.Hour:
+		return fmt.Sprintf("%dd", int(d.Hours()/24))
+	default:
+		return fmt.Sprintf("%dw", int(d.Hours()/24/7))
+	}
+}
+
+func fitPlain(s string, w int) string {
+	s = truncatePlain(s, w)
+	if n := w - len([]rune(s)); n > 0 {
+		s += strings.Repeat(" ", n)
+	}
+	return s
+}
+
+func truncatePlain(s string, w int) string {
+	if w <= 0 {
+		return ""
+	}
+	r := []rune(s)
+	if len(r) <= w {
+		return s
+	}
+	if w == 1 {
+		return "…"
+	}
+	return string(r[:w-1]) + "…"
+}
+
+// clipStyled pads or truncates s to exactly w visible columns, copying ANSI
+// escapes without counting them. A truncated line keeps its colours reset.
+func clipStyled(s string, w int) string {
+	if w <= 0 {
+		return ""
+	}
+	if total := visibleWidth(s); total <= w {
+		return s + strings.Repeat(" ", w-total)
+	}
+
+	var b strings.Builder
+	visible, i := 0, 0
+	for i < len(s) && visible < w-1 {
+		if s[i] == 0x1b {
+			end := ansiEnd(s, i)
+			b.WriteString(s[i:end])
+			i = end
+			continue
+		}
+		_, size := utf8.DecodeRuneInString(s[i:])
+		b.WriteString(s[i : i+size])
+		visible++
+		i += size
+	}
+	b.WriteString("…\x1b[0m")
+	if gap := w - visible - 1; gap > 0 {
+		b.WriteString(strings.Repeat(" ", gap))
+	}
+	return b.String()
+}
+
+func visibleWidth(s string) int {
+	width, i := 0, 0
+	for i < len(s) {
+		if s[i] == 0x1b {
+			i = ansiEnd(s, i)
+			continue
+		}
+		_, size := utf8.DecodeRuneInString(s[i:])
+		width++
+		i += size
+	}
+	return width
+}
+
+func ansiEnd(s string, i int) int {
+	j := i + 1
+	if j < len(s) && s[j] == '[' {
+		j++
+		for j < len(s) && (s[j] < 0x40 || s[j] > 0x7e) {
+			j++
+		}
+		if j < len(s) {
+			return j + 1
+		}
+		return j
+	}
+	if j < len(s) {
+		return j + 1
+	}
+	return j
+}
+
+// helpLines is the key map panel.
+var helpLines = []string{
+	"",
+	"  navigation",
+	"    ↑ ↓ / j k         previous / next repository",
+	"    1 2 3 4           summary · changes · history · branches",
+	"    tab / shift+tab   cycle tabs",
+	"",
+	"  changes",
+	"    J K               previous / next file",
+	"    ctrl+d / ctrl+u   scroll the diff",
+	"    g G               top / bottom of the diff",
+	"",
+	"  panel",
+	"    r                 rescan every repository",
+	"    ?                 close this help",
+	"    q                 quit",
+	"",
+	"  read-only by design: nothing here stages, commits, pushes or resets.",
+	"  for the surgery, open lazygit or plain git.",
+}
+
+func (m Model) helpPane(w, h int) string {
+	lines := make([]string, 0, len(helpLines))
+	for _, line := range helpLines {
+		lines = append(lines, stText.Render(line))
+	}
+	return frame("keys", lines, w, h, true)
+}
+
+// gradient paints text with a two-colour horizontal gradient.
+func gradient(text, from, to string) string {
+	fr, fg, fb := hexRGB(from)
+	tr, tg, tb := hexRGB(to)
+
+	runes := []rune(text)
+	var b strings.Builder
+	for i, r := range runes {
+		t := 0.0
+		if len(runes) > 1 {
+			t = float64(i) / float64(len(runes)-1)
+		}
+		colour := lipgloss.Color(fmt.Sprintf("#%02x%02x%02x",
+			mixChannel(fr, tr, t), mixChannel(fg, tg, t), mixChannel(fb, tb, t)))
+		b.WriteString(lipgloss.NewStyle().Bold(true).Foreground(colour).Render(string(r)))
+	}
+	return b.String()
+}
+
+func hexRGB(s string) (int, int, int) {
+	s = strings.TrimPrefix(s, "#")
+	v, err := strconv.ParseUint(s, 16, 32)
+	if err != nil {
+		return 0xff, 0xff, 0xff
+	}
+	return int(v>>16) & 0xff, int(v>>8) & 0xff, int(v) & 0xff
+}
+
+func mixChannel(a, b int, t float64) int {
+	return int(float64(a) + (float64(b)-float64(a))*t + 0.5)
+}
+
+// sparkStyled paints each bucket by its absolute intensity.
+func sparkStyled(counts []int, width int) string {
+	tail := counts
+	if len(tail) > width {
+		tail = tail[len(tail)-width:]
+	}
+
+	var b strings.Builder
+	for _, c := range tail {
+		level := sparkLevel(c)
+		b.WriteString(sparkStyle(level).Render(string(blockRunes[level])))
+	}
+	return b.String()
+}
+
+func sparkStyle(level int) lipgloss.Style {
+	switch {
+	case level <= 1:
+		return lipgloss.NewStyle().Foreground(colDim)
+	case level <= 3:
+		return lipgloss.NewStyle().Foreground(lipgloss.Color("#3d6f8f"))
+	case level <= 5:
+		return lipgloss.NewStyle().Foreground(lipgloss.Color("#2ea3a8"))
+	case level <= 7:
+		return lipgloss.NewStyle().Foreground(colOk)
+	default:
+		return lipgloss.NewStyle().Foreground(lipgloss.Color("#8ee06a")).Bold(true)
+	}
+}
