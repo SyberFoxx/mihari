@@ -2,6 +2,7 @@ package ui
 
 import (
 	"fmt"
+	"sort"
 	"strconv"
 	"strings"
 	"time"
@@ -93,6 +94,30 @@ func SetIcons(on bool) {
 
 func init() {
 	setTheme(theme.Builtin[0])
+}
+
+// borderSet is the box drawing the frame uses.
+type borderSet struct {
+	tl, tr, bl, br, h, v string
+}
+
+var (
+	bordersRounded = borderSet{"╭", "╮", "╰", "╯", "─", "│"}
+	bordersDouble  = borderSet{"╔", "╗", "╚", "╝", "═", "║"}
+	bordersASCII   = borderSet{"+", "+", "+", "+", "-", "|"}
+	currentBorder  = bordersRounded
+)
+
+// SetBorder selects the box drawing style.
+func SetBorder(kind string) {
+	switch strings.ToLower(kind) {
+	case "double":
+		currentBorder = bordersDouble
+	case "ascii":
+		currentBorder = bordersASCII
+	default:
+		currentBorder = bordersRounded
+	}
 }
 
 const listWidth = 46
@@ -206,6 +231,9 @@ func (m Model) leftPane(w, h int) string {
 	}
 
 	title := "mihari"
+	if m.attention {
+		title = fmt.Sprintf("mihari · !%d", len(visible))
+	}
 	switch m.mode {
 	case modeFilter:
 		title = "mihari · /" + m.query + "▏"
@@ -329,6 +357,8 @@ func (m Model) rightPane(w, h int) string {
 		body = m.branchesLines(st)
 	case tabReadme:
 		body = readmeLines(m.readmeText, innerH-2, m.readmeOffset)
+	case tabTimeline:
+		body = m.timelineLines(innerH - 2)
 	}
 
 	lines := append([]string{m.tabBar(), ""}, body...)
@@ -520,6 +550,60 @@ func (m Model) historyLines(st gitx.State) []string {
 	return lines
 }
 
+// timelineLines merges the recent commits of every repository on one axis.
+// It is the one view no single-repo client can offer.
+func (m Model) timelineLines(avail int) []string {
+	type entry struct {
+		commit gitx.Commit
+		repo   string
+	}
+
+	now := m.fetchedAt
+	if now.IsZero() {
+		now = time.Now()
+	}
+
+	var all []entry
+	recent := 0
+	for _, st := range m.states {
+		for _, commit := range st.Recent {
+			all = append(all, entry{commit, st.Name})
+			if now.Sub(commit.When) <= 30*24*time.Hour {
+				recent++
+			}
+		}
+	}
+	if len(all) == 0 {
+		return []string{"", stDim.Render("  no commits yet")}
+	}
+
+	sort.SliceStable(all, func(i, j int) bool {
+		return all[i].commit.When.After(all[j].commit.When)
+	})
+
+	lines := []string{" " + stDim.Render(fmt.Sprintf(
+		"%d commits in the last 30 days · %d repositories", recent, len(m.states)))}
+
+	height := max(3, avail-len(lines))
+	offset := clamp(m.diffOffset, 0, max(0, len(all)-height))
+
+	for _, item := range all[offset:min(len(all), offset+height)] {
+		hash := item.commit.Hash
+		if len(hash) > 7 {
+			hash = hash[:7]
+		}
+		lines = append(lines, " "+
+			stDim.Render(fitPlain(ago(item.commit.When, now), 5))+
+			stAccent.Render(fitPlain(item.repo, 13))+
+			stDim.Render(hash+" ")+
+			stText.Render(item.commit.Subject))
+	}
+	if len(all) > offset+height {
+		lines = append(lines, stDim.Render(fmt.Sprintf("  … %d more · ctrl+d", len(all)-offset-height)))
+	}
+	return lines
+}
+
 func (m Model) branchesLines(st gitx.State) []string {
 	if len(st.Branches) == 0 {
 		return []string{"", stDim.Render("  no local branches yet")}
@@ -622,7 +706,7 @@ func diffLine(line string) string {
 }
 
 func (m Model) footer() string {
-	keys := "↑↓ repo · 1-5 tabs · J/K file · / filter · ctrl+k commands · S sort · w auto · t theme · q quit"
+	keys := "↑↓ repo · 1-6 tabs · J/K file · / filter · ! attention · d lazygit · S sort · w auto · t theme · q quit"
 	switch m.mode {
 	case modeFilter:
 		keys = "/ " + m.query + "▏  enter keeps · esc clears"
@@ -650,7 +734,8 @@ func frame(title string, lines []string, w, h int, focused bool) string {
 
 	head := truncatePlain(title, max(1, innerW-4))
 	rule := max(0, innerW-3-len([]rune(head)))
-	top := "╭─ " + head + " " + strings.Repeat("─", rule) + "╮"
+	top := currentBorder.tl + currentBorder.h + " " + head + " " +
+		strings.Repeat(currentBorder.h, rule) + currentBorder.tr
 
 	var b strings.Builder
 	if focused {
@@ -665,15 +750,15 @@ func frame(title string, lines []string, w, h int, focused bool) string {
 		if i < len(lines) {
 			content = lines[i]
 		}
-		b.WriteString(stDim.Render("│"))
+		b.WriteString(stDim.Render(currentBorder.v))
 		b.WriteString(clipStyled(content, innerW))
-		b.WriteString(stDim.Render("│"))
+		b.WriteString(stDim.Render(currentBorder.v))
 		if i < innerH-1 {
 			b.WriteString("\n")
 		}
 	}
 	b.WriteString("\n")
-	b.WriteString(stDim.Render("╰" + strings.Repeat("─", innerW) + "╯"))
+	b.WriteString(stDim.Render(currentBorder.bl + strings.Repeat(currentBorder.h, innerW) + currentBorder.br))
 	return b.String()
 }
 

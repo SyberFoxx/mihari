@@ -4,6 +4,7 @@ package theme
 // Theme is a named palette of hex colours.
 type Theme struct {
 	Name    string `json:"name"`
+	Extends string `json:"extends,omitempty"`
 	Accent  string `json:"accent"`
 	Accent2 string `json:"accent2"`
 	Dim     string `json:"dim"`
@@ -47,9 +48,36 @@ var Builtin = []Theme{
 // palettes is the registry: the built-ins plus anything the config adds.
 var palettes = append([]Theme(nil), Builtin...)
 
+// Resolve fills a partial palette from the one it extends, so a config can
+// change two colours and inherit the rest.
+func Resolve(t Theme) Theme {
+	if t.Extends == "" {
+		return t
+	}
+	base := ByName(t.Extends)
+	out := base
+	out.Name = t.Name
+	out.Extends = t.Extends
+
+	for _, field := range []struct {
+		dst *string
+		src string
+	}{
+		{&out.Accent, t.Accent}, {&out.Accent2, t.Accent2}, {&out.Dim, t.Dim},
+		{&out.Text, t.Text}, {&out.Ok, t.Ok}, {&out.Warn, t.Warn},
+		{&out.Bad, t.Bad}, {&out.SelBg, t.SelBg}, {&out.SelFg, t.SelFg},
+	} {
+		if field.src != "" {
+			*field.dst = field.src
+		}
+	}
+	return out
+}
+
 // Register adds or replaces a palette by name, so a config file can bring its
 // own without touching the binary.
 func Register(t Theme) {
+	t = Resolve(t)
 	for i, p := range palettes {
 		if p.Name == t.Name {
 			palettes[i] = t

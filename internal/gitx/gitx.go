@@ -74,11 +74,26 @@ type StatusInfo struct {
 	Conflicts int
 }
 
+// History is the part of a repository that only changes when the commit does,
+// so it is safe to cache and expensive to read.
+type History struct {
+	Head       string         `json:"head"`
+	Recent     []Commit       `json:"recent"`
+	Last       Commit         `json:"last"`
+	NoCommits  bool           `json:"noCommits"`
+	WeekCounts []int          `json:"weekCounts"`
+	Daily      map[string]int `json:"daily"`
+	Tag        string         `json:"tag"`
+	TagAhead   int            `json:"tagAhead"`
+}
+
 // State is everything the panel knows about one repository.
 type State struct {
 	Path  string
 	Name  string
 	Group string
+
+	OID string
 
 	Branch   string
 	Detached bool
@@ -112,7 +127,7 @@ type State struct {
 
 // Collect reads the cheap facts about one repository: branch, dirty state,
 // recent history and activity. It never writes and it never blocks forever.
-func Collect(path, name, group string, now time.Time) State {
+func Collect(path, name, group string, now time.Time, prev *History) State {
 	st := State{
 		Path:       path,
 		Name:       name,
@@ -131,6 +146,7 @@ func Collect(path, name, group string, now time.Time) State {
 	if parseErr != nil && st.Err == "" {
 		st.Err = parseErr.Error()
 	}
+	st.OID = si.OID
 	st.Branch = si.Branch
 	st.Detached = si.Detached
 	st.Upstream = si.Upstream
@@ -158,6 +174,11 @@ func Collect(path, name, group string, now time.Time) State {
 		st.Err = shortErr(logErr)
 	}
 
+	if prev != nil && prev.Head != "" && prev.Head == st.OID {
+		st.applyHistory(*prev)
+		return st
+	}
+
 	// The nearest tag and how far HEAD has moved past it.
 	if tagOut, tagErr := run(path, 8*time.Second, "describe", "--tags", "--abbrev=0"); tagErr == nil {
 		st.Tag = strings.TrimSpace(string(tagOut))
@@ -168,6 +189,19 @@ func Collect(path, name, group string, now time.Time) State {
 				}
 			}
 		}
+	}
+
+	if logOut, logErr := run(path, 10*time.Second, "log",
+		"-n", strconv.Itoa(RecentLimit),
+		"--pretty=format:%H%x1f%an%x1f%at%x1f%s"); logErr == nil {
+		st.Recent = parseLog(logOut)
+		if len(st.Recent) > 0 {
+			st.Last = st.Recent[0]
+		}
+	} else if isEmptyRepoErr(logErr) {
+		st.NoCommits = true
+	} else if st.Err == "" {
+		st.Err = shortErr(logErr)
 	}
 
 	if actOut, actErr := run(path, 15*time.Second, "log",
@@ -543,6 +577,16 @@ func firstLine(s string) string {
 	return strings.TrimSpace(s)
 }
 
+// Head is the commit HEAD points at. It is the cheapest git call there is, and
+// the only key the history cache needs.
+func Head(repoPath string) string {
+	out, err := run(repoPath, 5*time.Second, "rev-parse", "HEAD")
+	if err != nil {
+		return ""
+	}
+	return strings.TrimSpace(string(out))
+}
+
 // Remote returns owner/repo for the origin remote, empty when there is none.
 func Remote(repoPath string) string {
 	out, err := run(repoPath, 5*time.Second, "remote", "get-url", "origin")
@@ -571,4 +615,29 @@ func Remote(repoPath string) string {
 		return ""
 	}
 	return parts[len(parts)-2] + "/" + parts[len(parts)-1]
+}
+
+// HistorySnapshot is what goes to the cache: everything that only changes when
+// the commit changes.
+func (s *State) HistorySnapshot() History {
+	return History{
+		Head:       s.OID,
+		Recent:     s.Recent,
+		Last:       s.Last,
+		NoCommits:  s.NoCommits,
+		WeekCounts: s.WeekCounts,
+		Daily:      s.Daily,
+		Tag:        s.Tag,
+		TagAhead:   s.TagAhead,
+	}
+}
+
+func (s *State) applyHistory(h History) {
+	s.Recent = h.Recent
+	s.Last = h.Last
+	s.NoCommits = h.NoCommits
+	s.WeekCounts = h.WeekCounts
+	s.Daily = h.Daily
+	s.Tag = h.Tag
+	s.TagAhead = h.TagAhead
 }

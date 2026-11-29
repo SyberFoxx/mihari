@@ -35,13 +35,14 @@ It reports. The surgery stays in `lazygit`, `gita` or plain `git`.
 | **History** | the last 40 commits with author and relative date |
 | **Branches** | every local branch, its upstream and its last commit |
 | **Readme** | the repository README rendered as markdown, inside the panel |
+| **Timeline** | every repository's recent commits on one axis — the view no single-repo client can offer |
 
 ## Keys
 
 | Key | Action |
 |---|---|
 | `↑ ↓ j k` | previous / next repository |
-| `1`–`5` | Summary · Changes · History · Branches · Readme |
+| `1`–`6` | Summary · Changes · History · Branches · Readme · Timeline |
 | `tab` / `shift+tab` | cycle tabs |
 | `J` `K` | previous / next file |
 | `ctrl+d` / `ctrl+u` | scroll the diff or the readme |
@@ -49,6 +50,8 @@ It reports. The surgery stays in `lazygit`, `gita` or plain `git`.
 | `ctrl+k` | command palette |
 | `y` | copy path, branch or hash to the clipboard |
 | `o` | open the repository directory |
+| `d` | hand this repository to `lazygit` (the only place writes happen) |
+| `!` | show only repositories that need a decision |
 | `s` | cycle side-by-side diff: auto · off · on |
 | `S` | cycle sort: name · activity · changed · group |
 | `w` | toggle auto refresh (every 5 s) |
@@ -97,6 +100,8 @@ mihari --serve 23234      # serve the panel over SSH on 127.0.0.1:23234
 mihari --log ~/.cache/mihari.log
 mihari --completions fish > ~/.config/fish/completions/mihari.fish
 mihari --snapshot --size 118x34   # one frame of text, for docs
+mihari --dump-theme               # the active palette as JSON, ready to extend
+mihari --no-cache                 # ignore the history cache and read everything
 ```
 
 `--serve` uses its own host key at `~/.config/mihari/ssh_host_ed25519` and binds
@@ -114,7 +119,8 @@ Written on first run to `~/.config/mihari/config.json`:
   "ignore": ["node_modules", ".cache", ".local", "target", "dist", "vendor"],
   "theme": "starlight",
   "icons": "auto",
-  "github": false
+  "github": false,
+  "style": { "border": "rounded", "glyphs": "unicode" }
 }
 ```
 
@@ -129,7 +135,35 @@ Written on first run to `~/.config/mihari/config.json`:
   `accent2`, `dim`, `text`, `ok`, `warn`, `bad`, `selbg` and `selfg` as
   `#rrggbb`, and then it joins the `t` cycle.
 
+- `style.border` — `rounded`, `double` or `ascii`.
+- `style.glyphs` — `unicode` or `ascii`, for terminals without the block
+  characters.
+
+Extra palettes are also read from `~/.config/mihari/themes/*.json`, one palette
+per file. A palette can be partial: name the one it extends and change only
+what you want.
+
+```json
+{
+  "name": "mine",
+  "extends": "catppuccin",
+  "accent": "#ff79c6",
+  "selbg": "#2b1e35"
+}
+```
+
+`mihari --dump-theme` prints the active palette already shaped like that, so you
+can start from what you are looking at.
+
 Bad settings are reported on stderr instead of falling back in silence.
+
+## The history cache
+
+Reading a year of commits is the expensive part of a scan, and it only changes
+when the commit does. `mihari` keeps that history in
+`~/.cache/mihari/history.json`, keyed by the HEAD of each repository. Status,
+branches and diffs are never cached: a new file in the worktree does not touch
+`.git`, so a cached dirty count would lie.
 
 ## Why read-only
 

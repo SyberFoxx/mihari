@@ -8,11 +8,32 @@ import (
 	"github.com/charmbracelet/lipgloss"
 )
 
-// blockRunes are the eight vertical levels a bar is drawn with.
-var blockRunes = []rune(" ▁▂▃▄▅▆▇█")
+// blockRunes are the eight vertical levels a bar is drawn with, and heatRunes
+// the five intensity levels of the calendar. SetStyle swaps them for ASCII on
+// terminals without the block characters.
+var (
+	blockRunes = []rune(" ▁▂▃▄▅▆▇█")
+	heatRunes  = []rune("·░▒▓█")
+	gaugeFull  = "▰"
+	gaugeEmpty = "▱"
+)
 
-// heatRunes are the five intensity levels of the heatmap.
-var heatRunes = []rune("·░▒▓█")
+var (
+	blockRunesASCII = []rune(" .:-=+*#%")
+	heatRunesASCII  = []rune(".oO@#")
+)
+
+// SetGlyphs selects the character set for the charts.
+func SetGlyphs(kind string) {
+	if strings.EqualFold(kind, "ascii") {
+		blockRunes, heatRunes = blockRunesASCII, heatRunesASCII
+		gaugeFull, gaugeEmpty = "#", "-"
+		return
+	}
+	blockRunes = []rune(" ▁▂▃▄▅▆▇█")
+	heatRunes = []rune("·░▒▓█")
+	gaugeFull, gaugeEmpty = "▰", "▱"
+}
 
 func maxOf(values []int) int {
 	best := 0
@@ -316,7 +337,7 @@ func progressBar(filled, total, width int, style lipgloss.Style) string {
 		ratio = 1
 	}
 	n := int(ratio*float64(width) + 0.5)
-	return style.Render(strings.Repeat("▰", n)) + stDim.Render(strings.Repeat("▱", width-n))
+	return style.Render(strings.Repeat(gaugeFull, n)) + stDim.Render(strings.Repeat(gaugeEmpty, width-n))
 }
 
 // calStyle paints one calendar cell by intensity.

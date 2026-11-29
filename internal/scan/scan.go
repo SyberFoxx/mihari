@@ -7,6 +7,7 @@ import (
 	"sync"
 	"time"
 
+	"github.com/SyberFoxx/mihari/internal/cache"
 	"github.com/SyberFoxx/mihari/internal/discover"
 	"github.com/SyberFoxx/mihari/internal/gitx"
 )
@@ -19,6 +20,7 @@ type Options struct {
 	Roots  []string
 	Ignore []string
 	GitHub bool
+	Cache  *cache.File
 }
 
 // All finds every repository under the configured roots and collects its state.
@@ -35,7 +37,12 @@ func All(opts Options, now time.Time) ([]gitx.State, []string) {
 			sem <- struct{}{}
 			defer func() { <-sem }()
 
-			state := gitx.Collect(repo.Path, repo.Name, repo.Group, now)
+			var prev *gitx.History
+			if hit, ok := opts.Cache.Get(repo.Path, gitx.Head(repo.Path)); ok {
+				prev = &hit
+			}
+			state := gitx.Collect(repo.Path, repo.Name, repo.Group, now, prev)
+			opts.Cache.Put(repo.Path, state.HistorySnapshot())
 			if opts.GitHub {
 				state.CI = lastCI(repo.Path, state.Branch)
 			}

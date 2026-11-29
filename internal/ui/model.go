@@ -27,10 +27,11 @@ const (
 	tabHistory
 	tabBranches
 	tabReadme
+	tabTimeline
 	tabCount
 )
 
-var tabNames = [tabCount]string{"Summary", "Changes", "History", "Branches", "Readme"}
+var tabNames = [tabCount]string{"Summary", "Changes", "History", "Branches", "Readme", "Timeline"}
 
 // mode is which surface owns the keyboard.
 type mode int
@@ -77,6 +78,8 @@ type toastExpiredMsg struct{}
 
 type refreshTickMsg struct{}
 
+type execDoneMsg struct{ err error }
+
 // Model is the Bubble Tea model of the panel.
 type Model struct {
 	states   []gitx.State
@@ -97,6 +100,9 @@ type Model struct {
 	readmeText   string
 	readmeFor    string
 	readmeOffset int
+
+	attention bool
+	execErr   error
 
 	w, h      int
 	loading   bool
@@ -271,6 +277,14 @@ func (m Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		m.toast = ""
 		return m, nil
 
+	case execDoneMsg:
+		if msg.err != nil {
+			m.execErr = msg.err
+			return m.toastCmd("lazygit: "+msg.err.Error(), true)
+		}
+		m.loading = true
+		return m, tea.Batch(m.fetch(), m.spinner.Tick)
+
 	case refreshTickMsg:
 		if !m.auto {
 			return m, nil
@@ -439,6 +453,17 @@ func (m Model) handleKey(key tea.KeyMsg) (tea.Model, tea.Cmd) {
 
 	case "o":
 		return m.openRepo()
+
+	case "d":
+		return m.openLazygit()
+
+	case "!":
+		m.attention = !m.attention
+		m.sel = m.firstVisible()
+		if m.attention {
+			return m.toastCmd(fmt.Sprintf("attention · %d repositories", len(m.visible())), false)
+		}
+		return m.toastCmd("attention off", false)
 
 	case "s":
 		if m.diffSide == 0 {
@@ -697,6 +722,22 @@ func (m Model) yank() (tea.Model, tea.Cmd) {
 	return m.toastCmd(label+" copied", false)
 }
 
+// openLazygit hands the repository to lazygit, which is where every write
+// belongs. The panel suspends while it runs and rescans when it exits.
+func (m Model) openLazygit() (tea.Model, tea.Cmd) {
+	if len(m.states) == 0 {
+		return m, nil
+	}
+
+	if _, err := exec.LookPath("lazygit"); err != nil {
+		return m.toastCmd("lazygit is not installed", true)
+	}
+
+	cmd := exec.Command("lazygit")
+	cmd.Dir = m.states[m.sel].Path
+	return m, tea.ExecProcess(cmd, func(err error) tea.Msg { return execDoneMsg{err: err} })
+}
+
 func (m Model) openRepo() (tea.Model, tea.Cmd) {
 	if len(m.states) == 0 {
 		return m, nil
@@ -807,14 +848,33 @@ func (m Model) firstVisible() int {
 
 // matches reports whether a repository passes the current filter.
 func (m Model) matches(idx int) bool {
-	if m.query == "" {
-		return true
-	}
 	if idx < 0 || idx >= len(m.states) {
 		return false
 	}
 	st := m.states[idx]
+
+	if m.attention && !needsAttention(st, m.fetchedAt) {
+		return false
+	}
+	if m.query == "" {
+		return true
+	}
 	return fuzzyMatch(m.query, st.Name) > 0 || fuzzyMatch(m.query, st.Path) > 0
+}
+
+// needsAttention is the only triage rule: a repository shows up when a human
+// has to decide something about it.
+func needsAttention(st gitx.State, now time.Time) bool {
+	if st.Err != "" || st.Conflicts > 0 || st.Ahead > 0 {
+		return true
+	}
+	if st.Dirty == 0 {
+		return false
+	}
+	if st.Last.When.IsZero() {
+		return true
+	}
+	return now.Sub(st.Last.When) > 7*24*time.Hour
 }
 
 func (m Model) visible() []int {

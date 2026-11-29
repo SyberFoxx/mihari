@@ -23,6 +23,7 @@ import (
 	"github.com/charmbracelet/wish"
 	wishtea "github.com/charmbracelet/wish/bubbletea"
 
+	"github.com/SyberFoxx/mihari/internal/cache"
 	"github.com/SyberFoxx/mihari/internal/config"
 	"github.com/SyberFoxx/mihari/internal/gitx"
 	"github.com/SyberFoxx/mihari/internal/scan"
@@ -51,6 +52,8 @@ func main() {
 	github := flag.Bool("github", false, "ask gh for the last CI run of every repository")
 	snapshot := flag.Bool("snapshot", false, "print one frame as text and exit, for docs and screenshots")
 	size := flag.String("size", "118x34", "frame size for --snapshot, as WIDTHxHEIGHT")
+	dumpTheme := flag.Bool("dump-theme", false, "print the active palette as JSON, ready to extend")
+	noCache := flag.Bool("no-cache", false, "ignore the history cache and read everything again")
 	flag.Parse()
 
 	if *completions != "" {
@@ -79,6 +82,27 @@ func main() {
 	for _, palette := range cfg.Themes {
 		theme.Register(palette)
 	}
+	if dir, err := config.ThemesDir(); err == nil {
+		extra, issues := config.LoadThemes(dir)
+		for _, palette := range extra {
+			theme.Register(palette)
+		}
+		for _, issue := range issues {
+			fmt.Fprintln(os.Stderr, "mihari: config:", issue)
+		}
+	}
+	if *dumpTheme {
+		palette := theme.ByName(cfg.Theme)
+		palette.Name = "mine"
+		palette.Extends = cfg.Theme
+		out, err := json.MarshalIndent(palette, "", "  ")
+		if err != nil {
+			fmt.Fprintf(os.Stderr, "mihari: %v\n", err)
+			os.Exit(1)
+		}
+		fmt.Println(string(out))
+		return
+	}
 	for _, problem := range cfg.Problems() {
 		fmt.Fprintln(os.Stderr, "mihari: config:", problem)
 	}
@@ -92,9 +116,27 @@ func main() {
 		cfg.GitHub = true
 	}
 
+	ui.SetTheme(cfg.Theme)
+	ui.SetIcons(iconsEnabled(cfg.Icons))
+	ui.SetBorder(cfg.Style.Border)
+	ui.SetGlyphs(cfg.Style.Glyphs)
+
+	history := cache.Load()
+	if *noCache {
+		history = cache.New()
+	} else {
+		defer func() { _ = history.Save() }()
+	}
+	scanOpts := scan.Options{
+		Roots:  cfg.Roots,
+		Ignore: cfg.Ignore,
+		GitHub: cfg.GitHub,
+		Cache:  history,
+	}
+
 	if *snapshot {
 		width, height := parseSize(*size)
-		states, warnings := scan.All(scan.Options{Roots: cfg.Roots, Ignore: cfg.Ignore}, time.Now())
+		states, warnings := scan.All(scanOpts, time.Now())
 		logWarnings(warnings)
 		ui.SetTheme(cfg.Theme)
 		fmt.Print(ui.Snapshot(states, cfgPath, width, height))
@@ -104,7 +146,7 @@ func main() {
 
 	switch {
 	case *asJSON:
-		states, warnings := scan.All(scan.Options{Roots: cfg.Roots, Ignore: cfg.Ignore, GitHub: cfg.GitHub}, time.Now())
+		states, warnings := scan.All(scanOpts, time.Now())
 		logWarnings(warnings)
 		enc := json.NewEncoder(os.Stdout)
 		enc.SetIndent("", "  ")
@@ -115,14 +157,11 @@ func main() {
 		return
 	case *once:
 		now := time.Now()
-		states, warnings := scan.All(scan.Options{Roots: cfg.Roots, Ignore: cfg.Ignore, GitHub: cfg.GitHub}, now)
+		states, warnings := scan.All(scanOpts, now)
 		logWarnings(warnings)
 		printTable(states, now)
 		return
 	}
-
-	ui.SetTheme(cfg.Theme)
-	ui.SetIcons(iconsEnabled(cfg.Icons))
 
 	onTheme := func(name string) {
 		cfg.Theme = name

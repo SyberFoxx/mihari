@@ -1,0 +1,26 @@
+# Maintainer: Ramses Sotomayor <46819483+SyberFoxx@users.noreply.github.com>
+pkgname=mihari
+pkgver=1.0.0
+pkgrel=1
+pkgdesc="Read-only terminal panel over every git repository on the machine"
+arch=('x86_64' 'aarch64')
+url="https://github.com/SyberFoxx/mihari"
+license=('MIT')
+depends=('git')
+makedepends=('go')
+source=("$pkgname-$pkgver.tar.gz::$url/archive/v$pkgver.tar.gz")
+sha256sums=('SKIP')
+
+build() {
+  cd "$pkgname-$pkgver"
+  export CGO_ENABLED=0
+  go build -trimpath \
+    -ldflags "-s -w -X main.version=v$pkgver" \
+    -o mihari .
+}
+
+package() {
+  cd "$pkgname-$pkgver"
+  install -Dm755 mihari "$pkgdir/usr/bin/mihari"
+  install -Dm644 LICENSE "$pkgdir/usr/share/licenses/$pkgname/LICENSE"
+}

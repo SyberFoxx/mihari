@@ -19,7 +19,17 @@ type Config struct {
 	Icons  string        `json:"icons"`
 	GitHub bool          `json:"github"`
 	Themes []theme.Theme `json:"themes,omitempty"`
+	Style  Style         `json:"style"`
 }
+
+// Style carries the parts of the look that are not colours.
+type Style struct {
+	Border string `json:"border"` // rounded, double or ascii
+	Glyphs string `json:"glyphs"` // unicode or ascii
+}
+
+// DefaultStyle is rounded borders and unicode glyphs.
+func DefaultStyle() Style { return Style{Border: "rounded", Glyphs: "unicode"} }
 
 // Defaults is what a fresh install uses: the home directory, skipping the
 // directories that hold caches and vendored sources.
@@ -34,6 +44,7 @@ func Defaults() Config {
 		},
 		Theme: "starlight",
 		Icons: "auto",
+		Style: DefaultStyle(),
 	}
 }
 
@@ -85,6 +96,14 @@ func Load() (Config, string, error) {
 		cfg.Icons = def.Icons
 		filled = true
 	}
+	if cfg.Style.Border == "" {
+		cfg.Style.Border = def.Style.Border
+		filled = true
+	}
+	if cfg.Style.Glyphs == "" {
+		cfg.Style.Glyphs = def.Style.Glyphs
+		filled = true
+	}
 	if filled {
 		_ = Save(cfg)
 	}
@@ -118,6 +137,16 @@ func (c Config) Problems() []string {
 	default:
 		out = append(out, fmt.Sprintf("icons %q is not on/off/auto; using auto", c.Icons))
 	}
+	switch strings.ToLower(c.Style.Border) {
+	case "rounded", "double", "ascii":
+	default:
+		out = append(out, fmt.Sprintf("style.border %q is not rounded/double/ascii; using rounded", c.Style.Border))
+	}
+	switch strings.ToLower(c.Style.Glyphs) {
+	case "unicode", "ascii":
+	default:
+		out = append(out, fmt.Sprintf("style.glyphs %q is not unicode/ascii; using unicode", c.Style.Glyphs))
+	}
 	for _, root := range c.Roots {
 		if info, err := os.Stat(expandHome(root)); err != nil {
 			out = append(out, fmt.Sprintf("root %q: %v", root, err))
@@ -140,4 +169,47 @@ func expandHome(path string) string {
 		return home
 	}
 	return filepath.Join(home, strings.TrimPrefix(path, "~/"))
+}
+
+// ThemesDir is where extra palette files are read from.
+func ThemesDir() (string, error) {
+	path, err := Path()
+	if err != nil {
+		return "", err
+	}
+	return filepath.Join(filepath.Dir(path), "themes"), nil
+}
+
+// LoadThemes reads every *.json palette in dir. A broken file is reported and
+// skipped: one bad palette must not take the panel down.
+func LoadThemes(dir string) ([]theme.Theme, []string) {
+	entries, err := os.ReadDir(dir)
+	if err != nil {
+		return nil, nil
+	}
+
+	var (
+		themes []theme.Theme
+		issues []string
+	)
+	for _, entry := range entries {
+		if entry.IsDir() || !strings.HasSuffix(entry.Name(), ".json") {
+			continue
+		}
+		data, err := os.ReadFile(filepath.Join(dir, entry.Name()))
+		if err != nil {
+			issues = append(issues, fmt.Sprintf("themes/%s: %v", entry.Name(), err))
+			continue
+		}
+		var palette theme.Theme
+		if err := json.Unmarshal(data, &palette); err != nil {
+			issues = append(issues, fmt.Sprintf("themes/%s: %v", entry.Name(), err))
+			continue
+		}
+		if palette.Name == "" {
+			palette.Name = strings.TrimSuffix(entry.Name(), ".json")
+		}
+		themes = append(themes, palette)
+	}
+	return themes, issues
 }
