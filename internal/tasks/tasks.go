@@ -74,8 +74,9 @@ func parse(document, source string) []Item {
 		section string
 	)
 
-	for _, raw := range strings.Split(document, "\n") {
-		line := strings.TrimSpace(raw)
+	lines := strings.Split(document, "\n")
+	for i := 0; i < len(lines); i++ {
+		line := strings.TrimSpace(lines[i])
 
 		if strings.HasPrefix(line, "#") {
 			section = strings.TrimSpace(strings.TrimLeft(line, "#"))
@@ -85,18 +86,53 @@ func parse(document, source string) []Item {
 			continue
 		}
 
-		if text, done, ok := checkbox(line); ok {
+		bullet, next := bulletText(line, lines, i)
+		if text, done, ok := checkbox(bullet); ok {
 			items = append(items, Item{Text: text, Done: done, Source: source})
+			i = next
 			continue
 		}
 		if !strings.EqualFold(section, "Tasks") {
 			continue
 		}
-		if text, done, ok := taskLine(line); ok {
+		if text, done, ok := taskLine(bullet); ok {
 			items = append(items, Item{Text: text, Done: done, Source: source})
+			i = next
 		}
 	}
 	return items
+}
+
+// bulletText joins the indented lines that continue a bullet, so an item
+// wrapped over several lines keeps its whole text. A blank line, a heading, a
+// non-indented line or a nested bullet ends the item.
+func bulletText(line string, lines []string, i int) (string, int) {
+	if !isBullet(line) {
+		return line, i
+	}
+	for i+1 < len(lines) {
+		next := lines[i+1]
+		if next == "" || (next[0] != ' ' && next[0] != '\t') {
+			break
+		}
+		joined := strings.TrimSpace(next)
+		if joined == "" || isBullet(joined) {
+			break
+		}
+		line += " " + joined
+		i++
+	}
+	return line, i
+}
+
+// isBullet reports whether a trimmed line opens a list item.
+func isBullet(line string) bool {
+	for _, prefix := range []string{"- ", "* ", "+ "} {
+		if strings.HasPrefix(line, prefix) {
+			return true
+		}
+	}
+	return false
 }
 
 // checkbox reads "- [ ] text" and "- [x] text".

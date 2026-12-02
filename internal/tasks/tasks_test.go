@@ -3,6 +3,7 @@ package tasks
 import (
 	"os"
 	"path/filepath"
+	"strings"
 	"testing"
 )
 
@@ -59,6 +60,65 @@ func TestReadCollectsCheckboxesAndTaskLines(t *testing.T) {
 		}
 		if len(item.Text) > 3 && item.Text[:3] == "L1:" {
 			t.Errorf("the log leaked into the tasks: %q", item.Text)
+		}
+	}
+}
+
+const wrappedDocument = `# feature
+
+## Tasks
+
+- [ ] T1. the first half of the sentence
+  and the second half that used to be lost
+- [ ] T2. a bullet with a nested item
+  - [ ] nested cannot be absorbed
+- T3 — S1 — a task line that wraps here
+  — inline — PENDIENTE
+
+A paragraph after the list must not be absorbed.
+
+- [ ] T4. a last checkbox
+
+  an indented paragraph after a blank line
+`
+
+func TestReadJoinsWrappedItems(t *testing.T) {
+	repo := t.TempDir()
+	write(t, repo, "wrapped.md", wrappedDocument)
+
+	list := Read(repo)
+
+	var texts []string
+	for _, item := range list.Items {
+		texts = append(texts, item.Text)
+	}
+	joined := strings.Join(texts, "\n")
+
+	if len(list.Items) != 5 {
+		t.Fatalf("got %d items, want 5: %v", len(list.Items), texts)
+	}
+	if !strings.Contains(joined, "the first half of the sentence and the second half that used to be lost") {
+		t.Errorf("a wrapped checkbox lost its second line: %v", texts)
+	}
+	if !strings.Contains(joined, "nested cannot be absorbed") {
+		t.Errorf("a nested checkbox never became its own item: %v", texts)
+	}
+	if strings.Contains(joined, "nested cannot be absorbed\n") &&
+		strings.Contains(texts[0], "nested") {
+		t.Errorf("the nested checkbox was absorbed by its parent: %q", texts[0])
+	}
+	if !strings.Contains(joined, "a task line that wraps here — inline — PENDIENTE") {
+		t.Errorf("a wrapped task line lost its second line: %v", texts)
+	}
+	if list.Pending() != 5 {
+		t.Errorf("pending = %d, want 5", list.Pending())
+	}
+	for _, text := range texts {
+		if strings.Contains(text, "must not be absorbed") {
+			t.Errorf("prose leaked into an item: %q", text)
+		}
+		if strings.Contains(text, "indented paragraph after a blank line") {
+			t.Errorf("a blank line did not end the item: %q", text)
 		}
 	}
 }
