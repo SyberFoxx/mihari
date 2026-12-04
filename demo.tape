@@ -11,29 +11,34 @@ Set MarginFill "#101418"
 
 Type "mihari"
 Enter
-Sleep 3500ms
+Sleep 1300ms
+Sleep 5000ms
 
 Type "j"
-Sleep 1500ms
+Sleep 900ms
 
-Type "3"
+Type "7"
 Sleep 2200ms
 
-Type "6"
+Type "9"
 Sleep 2600ms
 
-Type "5"
-Sleep 2600ms
+Type "3"
+Sleep 1800ms
 
 Type "t"
-Sleep 1600ms
+Sleep 800ms
+Type "j"
+Sleep 1200ms
+Enter
+Sleep 900ms
 
-Type "Ctrl+K"
-Sleep 700ms
-Type "tim"
-Sleep 1400ms
-Escape
+Ctrl+F
 Sleep 500ms
+Type "fix"
+Sleep 1800ms
+Escape
+Sleep 600ms
 
 Type "q"
-Sleep 400ms
+Sleep 500ms

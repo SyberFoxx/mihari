@@ -124,7 +124,15 @@ func (m Model) findBox() []string {
 	}
 
 	sel := clamp(m.findSel, 0, max(0, len(hits)-1))
-	for i, hit := range hits {
+
+	// The list is windowed like the palette picker: forty results must not
+	// push the box past the bottom of the terminal.
+	start, end := 0, len(hits)
+	if rows := max(3, m.h-8); len(hits) > rows {
+		start = clamp(sel-rows/2, 0, len(hits)-rows)
+		end = start + rows
+	}
+	for i, hit := range hits[start:end] {
 		tag := "repo  "
 		switch hit.kind {
 		case findCommit:
@@ -139,7 +147,7 @@ func (m Model) findBox() []string {
 			where = " · " + hit.where
 		}
 
-		if i == sel {
+		if start+i == sel {
 			plain := " " + tag + " " + text + where
 			lines = append(lines, stSel.Render(fitPlain(plain, innerW)))
 			continue

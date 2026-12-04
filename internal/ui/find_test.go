@@ -77,3 +77,27 @@ func TestFindEscLeavesAndEmptySearchIsQuiet(t *testing.T) {
 		t.Error("esc should close the search")
 	}
 }
+
+func TestFindBoxFitsTheScreen(t *testing.T) {
+	now := time.Date(2026, 11, 29, 12, 0, 0, 0, time.UTC)
+	st := demoStates(now)[0]
+	st.Recent = nil
+	for i := 0; i < 40; i++ {
+		st.Recent = append(st.Recent, gitx.Commit{
+			Hash: "abc1234", Subject: "fix: a matching commit", When: now,
+		})
+	}
+
+	m := Model{w: 100, h: 24, states: []gitx.State{st}, fetchedAt: now,
+		mode: modeSearch, findQuery: "fix"}
+
+	box := m.findBox()
+	if len(box) > m.h {
+		t.Errorf("the find box is %d rows in a %d-row terminal", len(box), m.h)
+	}
+	for i, line := range box {
+		if got := lipgloss.Width(line); got > m.w {
+			t.Errorf("find line %d: width %d, wider than %d", i, got, m.w)
+		}
+	}
+}
