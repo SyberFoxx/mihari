@@ -198,6 +198,9 @@ func main() {
 		}
 	}
 
+	// A local run may raise desktop notifications; an SSH session must not.
+	ui.SetNotifications(true)
+
 	model := ui.New(cfg.Roots, cfg.Ignore, cfgPath, cfg.GitHub, onTheme, onGithub)
 	program := tea.NewProgram(model, tea.WithAltScreen(), tea.WithMouseCellMotion())
 	if _, err := program.Run(); err != nil {

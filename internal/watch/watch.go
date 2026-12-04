@@ -4,6 +4,7 @@ package watch
 
 import (
 	"path/filepath"
+	"strings"
 	"sync"
 	"time"
 
@@ -13,10 +14,16 @@ import (
 // quiet is how long to wait after the last event before reporting a change.
 const quiet = 400 * time.Millisecond
 
+// Change is one debounced burst of edits and the repository it came from.
+type Change struct {
+	Repo string // base name of the repository, when it can be resolved
+}
+
 // Watcher reports one signal per burst of edits.
 type Watcher struct {
-	Events <-chan struct{}
-	out    chan struct{}
+	Events <-chan Change
+	out    chan Change
+	repos  []string
 
 	inner *fsnotify.Watcher
 	once  sync.Once
@@ -37,8 +44,8 @@ func New(repoPaths []string) (*Watcher, error) {
 		}
 	}
 
-	out := make(chan struct{}, 1)
-	w := &Watcher{Events: out, out: out, inner: inner}
+	out := make(chan Change, 1)
+	w := &Watcher{Events: out, out: out, repos: repoPaths, inner: inner}
 	go w.loop()
 	return w, nil
 }
@@ -46,12 +53,16 @@ func New(repoPaths []string) (*Watcher, error) {
 func (w *Watcher) loop() {
 	var timer *time.Timer
 	var fire <-chan time.Time
+	var last string
 
 	for {
 		select {
-		case _, ok := <-w.inner.Events:
+		case event, ok := <-w.inner.Events:
 			if !ok {
 				return
+			}
+			if event.Name != "" {
+				last = event.Name
 			}
 			if timer == nil {
 				timer = time.NewTimer(quiet)
@@ -64,7 +75,7 @@ func (w *Watcher) loop() {
 			timer = nil
 			fire = nil
 			select {
-			case w.out <- struct{}{}:
+			case w.out <- Change{Repo: w.repoName(last)}:
 			default:
 			}
 
@@ -74,6 +85,23 @@ func (w *Watcher) loop() {
 			}
 		}
 	}
+}
+
+// repoName maps a changed path back to the repository that owns it. The
+// longest match wins, so a repository nested inside another reports itself.
+func (w *Watcher) repoName(path string) string {
+	best := ""
+	for _, repo := range w.repos {
+		if path == repo || strings.HasPrefix(path, repo+string(filepath.Separator)) {
+			if len(repo) > len(best) {
+				best = repo
+			}
+		}
+	}
+	if best == "" {
+		return ""
+	}
+	return filepath.Base(best)
 }
 
 // Close stops watching.

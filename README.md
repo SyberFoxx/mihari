@@ -80,6 +80,10 @@ bare sentence.
 | `q` | quit |
 | mouse | wheel scrolls, click selects a repository |
 
+The window title carries the count that matters — `mihari · 3 need attention` —
+and with live refresh on, a repository that changes under the watcher raises an
+OSC 9 notification naming it. Terminals without OSC 9 ignore it silently.
+
 ## Install
 
 Every release ships a tarball per platform, plus `checksums.txt`:

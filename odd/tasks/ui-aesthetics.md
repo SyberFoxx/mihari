@@ -38,7 +38,7 @@ the last month.
 - A2 — S2 — palette picker with live preview and theme reload — inline — done
 - A3 — S3 — borders and shadows as part of the theme — done
 - A4 — S4 — boot reveal and ASCII empty state — done
-- A5 — S5 — terminal title and notifications — pending
+- A5 — S5 — terminal title and notifications — done
 - A6 — S6 — optional motion — pending
 - A7 — S7 — commit clock, languages and pulse — pending
 
@@ -56,6 +56,12 @@ the last month.
   writes the config once, `esc` restores the palette that was active when it
   opened, and the reload hook is installed by main so a theme file saved while
   the panel runs appears without restarting.
+- L7: A5 sets the terminal title through tea.SetWindowTitle on every scan
+  (`mihari · N need attention`, or the repo count), and the watcher now maps a
+  changed path back to its repository so a live change raises an OSC 9 naming
+  it. Notifications are off unless main enables them for a local run; an SSH
+  session must not touch the server's desktop. `notifyOut` is swappable so the
+  sequence is tested without a terminal.
 - L6: A4 adds an 850ms reveal (the wordmark draws itself letter by letter, an
   indeterminate bar crosses the line while the roots are counted) that any key
   or click skips, and a full-screen radar for an empty machine with the config

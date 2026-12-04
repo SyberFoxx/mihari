@@ -4,6 +4,8 @@ package ui
 
 import (
 	"fmt"
+	"io"
+	"os"
 	"os/exec"
 	"sort"
 	"strings"
@@ -132,7 +134,7 @@ type refreshTickMsg struct{}
 
 type watcherMsg struct{ watcher *watch.Watcher }
 
-type changeMsg struct{}
+type changeMsg struct{ repo string }
 
 type execDoneMsg struct{ err error }
 
@@ -224,8 +226,10 @@ func New(roots, ignore []string, cfgPath string, github bool, onTheme func(strin
 	}
 }
 
-// Init starts the first scan.
-func (m Model) Init() tea.Cmd { return tea.Batch(m.fetch(), m.spinner.Tick) }
+// Init starts the first scan and names the window before the first frame.
+func (m Model) Init() tea.Cmd {
+	return tea.Batch(m.fetch(), m.spinner.Tick, tea.SetWindowTitle("mihari · scanning"))
+}
 
 // bootWindow is the shortest the reveal may last, even when the scan is done.
 const bootWindow = 850 * time.Millisecond
@@ -281,10 +285,65 @@ func (m Model) waitForChange() tea.Cmd {
 	}
 	watcher := m.watcher
 	return func() tea.Msg {
-		if _, ok := <-watcher.Events; !ok {
+		change, ok := <-watcher.Events
+		if !ok {
 			return nil
 		}
-		return changeMsg{}
+		return changeMsg{repo: change.Repo}
+	}
+}
+
+// windowTitle is what the terminal tab says: the count that matters.
+func (m Model) windowTitle() string {
+	if len(m.states) == 0 {
+		if m.loading {
+			return "mihari · scanning"
+		}
+		return "mihari"
+	}
+
+	now := m.fetchedAt
+	if now.IsZero() {
+		now = time.Now()
+	}
+	need := 0
+	for _, st := range m.states {
+		if needsAttention(st, now) {
+			need++
+		}
+	}
+	if need > 0 {
+		return fmt.Sprintf("mihari · %d need attention", need)
+	}
+	if len(m.states) == 1 {
+		return "mihari · 1 repo"
+	}
+	return fmt.Sprintf("mihari · %d repos", len(m.states))
+}
+
+// notifyOut is where an OSC 9 goes. Tests swap it for a buffer.
+var notifyOut io.Writer = os.Stdout
+
+// notifications is installed by main for a local run; an SSH session has no
+// business raising notifications on the server's desktop.
+var notifications bool
+
+// SetNotifications turns desktop notifications on or off.
+func SetNotifications(on bool) { notifications = on }
+
+// notifyChange emits an OSC 9 for the terminal that supports it. Terminals
+// that do not simply ignore the sequence.
+func notifyChange(repo string) tea.Cmd {
+	if !notifications {
+		return nil
+	}
+	text := "mihari: a repository changed"
+	if repo != "" {
+		text = "mihari: " + repo + " changed"
+	}
+	return func() tea.Msg {
+		_, _ = fmt.Fprintf(notifyOut, "\x1b]9;%s\x07", text)
+		return nil
 	}
 }
 
@@ -418,7 +477,7 @@ func (m Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		if !m.auto {
 			return m, m.waitForChange()
 		}
-		return m, tea.Batch(m.fetch(), m.spinner.Tick)
+		return m, tea.Batch(notifyChange(msg.repo), m.fetch(), m.spinner.Tick)
 
 	case loadedMsg:
 		first := m.fetchedAt.IsZero()
@@ -436,12 +495,13 @@ func (m Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		m.fileSel, m.diffOffset, m.diffBody, m.diffFor = 0, 0, "", ""
 		m.readmeText, m.readmeFor, m.readmeOffset = "", "", 0
 		if len(m.states) == 0 {
-			return m, nil
+			return m, tea.SetWindowTitle(m.windowTitle())
 		}
+		title := tea.SetWindowTitle(m.windowTitle())
 		if m.tab == tabReadme {
-			return m, tea.Batch(m.loadDetails(m.sel), m.loadReadme(m.sel), m.startWatch(), m.loadCommit(m.sel))
+			return m, tea.Batch(m.loadDetails(m.sel), m.loadReadme(m.sel), m.startWatch(), m.loadCommit(m.sel), title)
 		}
-		return m, tea.Batch(m.loadDetails(m.sel), m.loadDiff(m.sel), m.startWatch(), m.loadCommit(m.sel))
+		return m, tea.Batch(m.loadDetails(m.sel), m.loadDiff(m.sel), m.startWatch(), m.loadCommit(m.sel), title)
 
 	case detailMsg:
 		if msg.idx >= 0 && msg.idx < len(m.states) {
