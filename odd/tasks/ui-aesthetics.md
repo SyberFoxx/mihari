@@ -36,7 +36,7 @@ the last month.
 
 - A1 — S1 — per-repository accent colour — inline — done
 - A2 — S2 — palette picker with live preview and theme reload — inline — done
-- A3 — S3 — borders and shadows as part of the theme — pending
+- A3 — S3 — borders and shadows as part of the theme — done
 - A4 — S4 — boot reveal and ASCII empty state — pending
 - A5 — S5 — terminal title and notifications — pending
 - A6 — S6 — optional motion — pending
@@ -56,3 +56,8 @@ the last month.
   writes the config once, `esc` restores the palette that was active when it
   opened, and the reload hook is installed by main so a theme file saved while
   the panel runs appears without restarting.
+- L5: A3 gives each built-in palette a frame (tokyonight and gruvbox heavy,
+  sakura double, tinta ascii, the rest rounded) and adds `style.border: auto`
+  so the palette decides unless the config says otherwise. Overlays and toasts
+  sit on a one-cell shadow derived from the palette's selection colour. The
+  golden frame now pins its own border so test order cannot move it.

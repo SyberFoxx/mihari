@@ -153,3 +153,57 @@ func TestPickerAsksForFreshThemes(t *testing.T) {
 		t.Errorf("mode = %d, want the picker", m.mode)
 	}
 }
+
+func TestBorderFollowsThePaletteUntilTheConfigSaysOtherwise(t *testing.T) {
+	theme.Reset()
+	defer func() {
+		SetBorder("")
+		setTheme(theme.Builtin[0])
+	}()
+
+	SetBorder("auto")
+	setTheme(theme.ByName("tokyonight"))
+	if currentBorder != bordersHeavy {
+		t.Errorf("tokyonight should bring the heavy frame, got %+v", currentBorder)
+	}
+
+	setTheme(theme.ByName("starlight"))
+	if currentBorder != bordersRounded {
+		t.Errorf("starlight should bring rounded borders, got %+v", currentBorder)
+	}
+
+	// An explicit config value wins over the palette.
+	SetBorder("ascii")
+	setTheme(theme.ByName("tokyonight"))
+	if currentBorder != bordersASCII {
+		t.Errorf("an explicit ascii border should survive a theme change, got %+v", currentBorder)
+	}
+}
+
+func TestOverlaysSitOnAShadow(t *testing.T) {
+	theme.Reset()
+	setTheme(theme.Builtin[0])
+	defer setTheme(theme.Builtin[0])
+
+	now := time.Date(2026, 11, 29, 12, 0, 0, 0, time.UTC)
+	m := Model{w: 110, h: 30, states: demoStates(now), fetchedAt: now, toast: "palette · nord · saved"}
+
+	toast := m.toastBox()
+	if len(toast) != 2 {
+		t.Fatalf("a toast with a shadow should be two rows, got %d", len(toast))
+	}
+	if visibleWidth(toast[1]) != visibleWidth(toast[0])+1 {
+		t.Errorf("the shadow row should be one cell wider: %d vs %d",
+			visibleWidth(toast[1]), visibleWidth(toast[0]))
+	}
+
+	box := m.themeBox()
+	if len(box) < 3 {
+		t.Fatalf("the picker box is too small: %d rows", len(box))
+	}
+	last := box[len(box)-1]
+	if visibleWidth(last) != visibleWidth(box[0])+1 {
+		t.Errorf("the bottom shadow should be one cell wider: %d vs %d",
+			visibleWidth(last), visibleWidth(box[0]))
+	}
+}

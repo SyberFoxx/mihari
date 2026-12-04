@@ -1,7 +1,7 @@
 # Themes
 
-A theme is nine colours. Nothing else: the panel derives every border, badge,
-chart and diff colour from them.
+A theme is nine colours and, if it wants one, a frame. Everything else — every
+badge, chart, diff colour and the shadow under overlays — is derived from them.
 
 | key | what it paints |
 |---|---|
@@ -13,9 +13,15 @@ chart and diff colour from them.
 | `warn` | pending changes, unpushed commits |
 | `bad` | deletions, conflicts, errors |
 | `selbg` / `selfg` | the selected row and the active tab |
+| `border` | `rounded`, `heavy`, `double` or `ascii`; the frame this palette wears |
 
-Every value is a `#rrggbb` string. Colours outside that shape are reported on
-stderr, and the palette falls back instead of painting garbage.
+Every colour is a `#rrggbb` string. Colours outside that shape are reported on
+stderr, and the palette falls back instead of painting garbage. `border` is
+optional: without it the palette keeps the frame of the theme it extends.
+
+With `style.border: auto` in the config (the default) the palette decides the
+frame, so `t` previews colours and box drawing together. An explicit
+`style.border` wins over the palette.
 
 ## Three ways to get one
 
@@ -42,7 +48,8 @@ mihari --dump-theme > ~/.config/mihari/themes/mine.json
 ```
 
 That prints the active palette already shaped as a file. Open it, change three
-lines, run `mihari`, press `t` until your palette comes around.
+lines, run `mihari`, press `t` and pick it from the list: the panel previews
+the file as soon as the picker opens.
 
 ### 3. Write one from scratch
 

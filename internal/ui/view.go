@@ -25,6 +25,7 @@ var (
 	colBad     lipgloss.Color
 	colSelBg   lipgloss.Color
 	colSelFg   lipgloss.Color
+	colShadow  lipgloss.Color
 
 	stTitle  lipgloss.Style
 	stAccent lipgloss.Style
@@ -56,6 +57,7 @@ func setTheme(t theme.Theme) {
 	colBad = lipgloss.Color(t.Bad)
 	colSelBg = lipgloss.Color(t.SelBg)
 	colSelFg = lipgloss.Color(t.SelFg)
+	colShadow = lipgloss.Color(darkenHex(t.SelBg, 0.65))
 
 	stTitle = lipgloss.NewStyle().Bold(true).Foreground(colAccent)
 	stAccent = lipgloss.NewStyle().Foreground(colAccent)
@@ -65,6 +67,8 @@ func setTheme(t theme.Theme) {
 	stWarn = lipgloss.NewStyle().Foreground(colWarn)
 	stBad = lipgloss.NewStyle().Foreground(colBad)
 	stSel = lipgloss.NewStyle().Background(colSelBg).Foreground(colSelFg).Bold(true)
+
+	applyBorder()
 }
 
 // SetTheme switches palette for the rest of the process.
@@ -104,16 +108,34 @@ type borderSet struct {
 
 var (
 	bordersRounded = borderSet{"╭", "╮", "╰", "╯", "─", "│"}
+	bordersHeavy   = borderSet{"┏", "┓", "┗", "┛", "━", "┃"}
 	bordersDouble  = borderSet{"╔", "╗", "╚", "╝", "═", "║"}
 	bordersASCII   = borderSet{"+", "+", "+", "+", "-", "|"}
 	currentBorder  = bordersRounded
+
+	// borderChoice is what the config asked for. Empty and "auto" both mean
+	// the palette decides, so a theme can bring its own frame.
+	borderChoice string
 )
 
-// SetBorder selects the box drawing style.
+// SetBorder selects the box drawing style. "auto" follows the palette.
 func SetBorder(kind string) {
-	switch strings.ToLower(kind) {
+	borderChoice = strings.ToLower(strings.TrimSpace(kind))
+	applyBorder()
+}
+
+// applyBorder resolves the config choice against the palette in use.
+func applyBorder() {
+	kind := borderChoice
+	if kind == "" || kind == "auto" {
+		kind = strings.ToLower(Current.Border)
+	}
+
+	switch kind {
 	case "double":
 		currentBorder = bordersDouble
+	case "heavy":
+		currentBorder = bordersHeavy
 	case "ascii":
 		currentBorder = bordersASCII
 	default:
@@ -1342,6 +1364,37 @@ func gradient(text, from, to string) string {
 		b.WriteString(lipgloss.NewStyle().Bold(true).Foreground(colour).Render(string(r)))
 	}
 	return b.String()
+}
+
+// darkenHex mixes a colour towards black, used for the shadow under overlays.
+func darkenHex(hex string, amount float64) string {
+	r, g, b := hexRGB(hex)
+	f := 1 - amount
+	if f < 0 {
+		f = 0
+	}
+	return fmt.Sprintf("#%02x%02x%02x",
+		int(float64(r)*f), int(float64(g)*f), int(float64(b)*f))
+}
+
+// shadowLines gives an overlay a one-cell drop shadow: a column to the right,
+// a row below, and the bottom-left corner left open so the light reads as
+// coming from above.
+func shadowLines(lines []string) []string {
+	if len(lines) == 0 {
+		return lines
+	}
+
+	width := visibleWidth(lines[0])
+	cell := lipgloss.NewStyle().Background(colShadow).Render(" ")
+
+	out := make([]string, 0, len(lines)+1)
+	out = append(out, lines[0])
+	for _, line := range lines[1:] {
+		out = append(out, line+cell)
+	}
+	bottom := " " + lipgloss.NewStyle().Background(colShadow).Render(strings.Repeat(" ", width))
+	return append(out, bottom)
 }
 
 func hexRGB(s string) (int, int, int) {

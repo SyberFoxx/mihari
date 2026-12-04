@@ -73,3 +73,16 @@ func abs(n int) int {
 	}
 	return n
 }
+
+func TestResolveCarriesTheFrame(t *testing.T) {
+	base := ByName("tokyonight")
+	inherited := Resolve(Theme{Name: "mine", Extends: "tokyonight"})
+	if inherited.Border != base.Border {
+		t.Errorf("an extended palette lost its frame: %q, want %q", inherited.Border, base.Border)
+	}
+
+	own := Resolve(Theme{Name: "mine", Extends: "starlight", Border: "ascii"})
+	if own.Border != "ascii" {
+		t.Errorf("a palette that names its frame should keep it, got %q", own.Border)
+	}
+}

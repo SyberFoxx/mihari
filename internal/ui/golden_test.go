@@ -17,6 +17,10 @@ var update = flag.Bool("update", false, "rewrite the golden frame")
 func TestFrameGolden(t *testing.T) {
 	now := time.Date(2026, 11, 29, 12, 0, 0, 0, time.UTC)
 
+	// The frame must not depend on the palette another test left behind.
+	SetBorder("auto")
+	SetTheme("starlight")
+
 	states := demoStates(now)
 	states = append(states, gitx.State{
 		Path: "/home/ramses/Proyectos/nerea", Name: "nerea", Group: "Proyectos",

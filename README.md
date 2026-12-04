@@ -158,7 +158,7 @@ Written on first run to `~/.config/mihari/config.json`:
   "theme": "starlight",
   "icons": "auto",
   "github": false,
-  "style": { "border": "rounded", "glyphs": "unicode" }
+  "style": { "border": "auto", "glyphs": "unicode" }
 }
 ```
 
@@ -173,7 +173,8 @@ Written on first run to `~/.config/mihari/config.json`:
   `accent2`, `dim`, `text`, `ok`, `warn`, `bad`, `selbg` and `selfg` as
   `#rrggbb`, and then it joins the `t` cycle.
 
-- `style.border` — `rounded`, `double` or `ascii`.
+- `style.border` — `auto`, `rounded`, `heavy`, `double` or `ascii`. With
+  `auto` (the default) the palette names its own frame; an explicit value wins.
 - `style.glyphs` — `unicode` or `ascii`, for terminals without the block
   characters.
 
@@ -192,9 +193,14 @@ alone.
   "name": "mine",
   "extends": "catppuccin",
   "accent": "#ff79c6",
-  "selbg": "#2b1e35"
+  "selbg": "#2b1e35",
+  "border": "heavy"
 }
 ```
+
+A palette can also name its frame: `rounded`, `heavy`, `double` or `ascii`. The
+picker previews it with the colours, and overlays sit on a one-cell shadow
+derived from the palette, so nothing floats without weight.
 
 `mihari --dump-theme` prints the active palette already shaped like that, so you
 can start from what you are looking at.

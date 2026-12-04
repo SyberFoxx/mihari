@@ -21,6 +21,7 @@ type Theme struct {
 	Bad     string `json:"bad"`
 	SelBg   string `json:"selbg"`
 	SelFg   string `json:"selfg"`
+	Border  string `json:"border,omitempty"` // rounded, heavy, double or ascii
 }
 
 // Builtin lists the palettes shipped with the binary, in cycle order.
@@ -28,37 +29,37 @@ var Builtin = []Theme{
 	{
 		Name: "starlight", Accent: "#4f9cf9", Accent2: "#2ec4b6",
 		Dim: "#5c6773", Text: "#c9d1d9", Ok: "#4ec97a", Warn: "#e0b341", Bad: "#e5675e",
-		SelBg: "#1d3a5f", SelFg: "#e6f1ff",
+		SelBg: "#1d3a5f", SelFg: "#e6f1ff", Border: "rounded",
 	},
 	{
 		Name: "catppuccin", Accent: "#89b4fa", Accent2: "#94e2d5",
 		Dim: "#6c7086", Text: "#cdd6f4", Ok: "#a6e3a1", Warn: "#f9e2af", Bad: "#f38ba8",
-		SelBg: "#313244", SelFg: "#cdd6f4",
+		SelBg: "#313244", SelFg: "#cdd6f4", Border: "rounded",
 	},
 	{
 		Name: "tokyonight", Accent: "#7aa2f7", Accent2: "#7dcfff",
 		Dim: "#565f89", Text: "#c0caf5", Ok: "#9ece6a", Warn: "#e0af68", Bad: "#f7768e",
-		SelBg: "#283457", SelFg: "#c0caf5",
+		SelBg: "#283457", SelFg: "#c0caf5", Border: "heavy",
 	},
 	{
 		Name: "gruvbox", Accent: "#83a598", Accent2: "#8ec07c",
 		Dim: "#7c6f64", Text: "#ebdbb2", Ok: "#b8bb26", Warn: "#fabd2f", Bad: "#fb4934",
-		SelBg: "#3c3836", SelFg: "#ebdbb2",
+		SelBg: "#3c3836", SelFg: "#ebdbb2", Border: "heavy",
 	},
 	{
 		Name: "nord", Accent: "#88c0d0", Accent2: "#8fbcbb",
 		Dim: "#616e88", Text: "#d8dee9", Ok: "#a3be8c", Warn: "#ebcb8b", Bad: "#bf616a",
-		SelBg: "#2e3440", SelFg: "#eceff4",
+		SelBg: "#2e3440", SelFg: "#eceff4", Border: "rounded",
 	},
 	{
 		Name: "sakura", Accent: "#ff8ab3", Accent2: "#b392f0",
 		Dim: "#7a6b78", Text: "#e8e0e4", Ok: "#8fe388", Warn: "#f5c76b", Bad: "#ff6b81",
-		SelBg: "#33202b", SelFg: "#ffe9f2",
+		SelBg: "#33202b", SelFg: "#ffe9f2", Border: "double",
 	},
 	{
 		Name: "tinta", Accent: "#c9d1d9", Accent2: "#8b949e",
 		Dim: "#4d5560", Text: "#d5dbe2", Ok: "#9ad8a0", Warn: "#d8c07a", Bad: "#e08080",
-		SelBg: "#24292f", SelFg: "#f0f3f6",
+		SelBg: "#24292f", SelFg: "#f0f3f6", Border: "ascii",
 	},
 }
 
@@ -83,6 +84,7 @@ func Resolve(t Theme) Theme {
 		{&out.Accent, t.Accent}, {&out.Accent2, t.Accent2}, {&out.Dim, t.Dim},
 		{&out.Text, t.Text}, {&out.Ok, t.Ok}, {&out.Warn, t.Warn},
 		{&out.Bad, t.Bad}, {&out.SelBg, t.SelBg}, {&out.SelFg, t.SelFg},
+		{&out.Border, t.Border},
 	} {
 		if field.src != "" {
 			*field.dst = field.src

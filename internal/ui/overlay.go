@@ -98,7 +98,7 @@ func (m Model) paletteBox() []string {
 	}
 	height := len(lines) + 2
 	box := frame(title, lines, innerW+2, height, true)
-	return strings.Split(box, "\n")
+	return shadowLines(strings.Split(box, "\n"))
 }
 
 // toastBox renders the transient message as a single floating line.
@@ -108,7 +108,7 @@ func (m Model) toastBox() []string {
 		style = lipgloss.NewStyle().Background(colSelBg).Foreground(colBad).Bold(true)
 	}
 	label := " " + truncatePlain(m.toast, max(10, m.w/2)) + " "
-	return []string{style.Render(label)}
+	return shadowLines([]string{style.Render(label)})
 }
 
 // themeBox renders the palette picker: the swatches of every registered
@@ -157,7 +157,7 @@ func (m Model) themeBox() []string {
 	title := fmt.Sprintf("palette · %d/%d", sel+1, len(all))
 	height := len(lines) + 2
 	box := frame(title, lines, innerW+2, height, true)
-	return strings.Split(box, "\n")
+	return shadowLines(strings.Split(box, "\n"))
 }
 
 // swatch paints the roles a palette fills: accent, second accent, ok, warn

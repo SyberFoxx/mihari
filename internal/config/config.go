@@ -24,12 +24,12 @@ type Config struct {
 
 // Style carries the parts of the look that are not colours.
 type Style struct {
-	Border string `json:"border"` // rounded, double or ascii
+	Border string `json:"border"` // auto, rounded, heavy, double or ascii
 	Glyphs string `json:"glyphs"` // unicode or ascii
 }
 
-// DefaultStyle is rounded borders and unicode glyphs.
-func DefaultStyle() Style { return Style{Border: "rounded", Glyphs: "unicode"} }
+// DefaultStyle lets the palette choose the frame and keeps unicode glyphs.
+func DefaultStyle() Style { return Style{Border: "auto", Glyphs: "unicode"} }
 
 // Defaults is what a fresh install uses: the home directory, skipping the
 // directories that hold caches and vendored sources.
@@ -138,9 +138,9 @@ func (c Config) Problems() []string {
 		out = append(out, fmt.Sprintf("icons %q is not on/off/auto; using auto", c.Icons))
 	}
 	switch strings.ToLower(c.Style.Border) {
-	case "rounded", "double", "ascii":
+	case "", "auto", "rounded", "heavy", "double", "ascii":
 	default:
-		out = append(out, fmt.Sprintf("style.border %q is not rounded/double/ascii; using rounded", c.Style.Border))
+		out = append(out, fmt.Sprintf("style.border %q is not auto/rounded/heavy/double/ascii; using auto", c.Style.Border))
 	}
 	switch strings.ToLower(c.Style.Glyphs) {
 	case "unicode", "ascii":
