@@ -96,7 +96,7 @@ OSC 9 notification naming it. Terminals without OSC 9 ignore it silently.
 Every release ships a tarball per platform, plus `checksums.txt`:
 
 ```sh
-curl -L -O https://github.com/SyberFoxx/mihari/releases/latest/download/mihari_v1.0.0_linux_amd64.tar.gz
+curl -L -O https://github.com/SyberFoxx/mihari/releases/latest/download/mihari_v1.3.0_linux_amd64.tar.gz
 sha256sum -c checksums.txt --ignore-missing
 tar xzf mihari_*.tar.gz && install -Dm755 mihari/mihari ~/.local/bin/mihari
 ```

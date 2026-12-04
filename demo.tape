@@ -30,7 +30,7 @@ Type "t"
 Sleep 800ms
 Type "j"
 Sleep 1200ms
-Enter
+Escape
 Sleep 900ms
 
 Ctrl+F
