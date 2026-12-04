@@ -36,3 +36,40 @@ func TestEveryPaletteIsComplete(t *testing.T) {
 		}
 	}
 }
+
+func TestRotateKeepsThePaletteAndMovesTheHue(t *testing.T) {
+	const accent = "#4f9cf9" // starlight
+
+	// No rotation is the same colour, up to the rounding of the round trip.
+	same := Rotate(accent, 0)
+	r1, g1, b1, _ := parseHex(accent)
+	r2, g2, b2, ok := parseHex(same)
+	if !ok {
+		t.Fatalf("Rotate returned %q, which is not a colour", same)
+	}
+	if abs(r1-r2) > 1 || abs(g1-g2) > 1 || abs(b1-b2) > 1 {
+		t.Errorf("Rotate(0) = %s, want %s", same, accent)
+	}
+
+	// A full turn comes back to the same place.
+	if full := Rotate(accent, 360); full != same {
+		t.Errorf("Rotate(360) = %s, want %s", full, same)
+	}
+
+	// Two names that rotate differently must not land on the same colour.
+	if Rotate(accent, 40) == Rotate(accent, 200) {
+		t.Error("different rotations produced the same colour")
+	}
+
+	// An unreadable input is returned untouched instead of guessed.
+	if got := Rotate("not-a-colour", 90); got != "not-a-colour" {
+		t.Errorf("Rotate(bad) = %q, want the input", got)
+	}
+}
+
+func abs(n int) int {
+	if n < 0 {
+		return -n
+	}
+	return n
+}

@@ -1,10 +1,13 @@
 package ui
 
 import (
+	"fmt"
 	"strings"
 	"unicode/utf8"
 
 	"github.com/charmbracelet/lipgloss"
+
+	"github.com/SyberFoxx/mihari/internal/theme"
 )
 
 // sliceStyled returns visible columns [from, to) of s, padding when the line
@@ -106,4 +109,63 @@ func (m Model) toastBox() []string {
 	}
 	label := " " + truncatePlain(m.toast, max(10, m.w/2)) + " "
 	return []string{style.Render(label)}
+}
+
+// themeBox renders the palette picker: the swatches of every registered
+// palette, with the previewed one marked. The panel behind it already wears
+// the palette being previewed, so this box only names and compares them.
+func (m Model) themeBox() []string {
+	all := theme.All()
+	if len(all) == 0 {
+		return nil
+	}
+
+	hint := "↑↓ preview · enter keeps · esc cancels"
+	innerW := visibleWidth(hint) + 2
+	for _, t := range all {
+		name := t.Name
+		if t.Extends != "" {
+			name += " extends " + t.Extends
+		}
+		innerW = max(innerW, visibleWidth(name)+24)
+	}
+	innerW = min(innerW, max(24, m.w-8))
+
+	lines := []string{stDim.Render(" " + truncatePlain(hint, innerW-1))}
+	sel := clamp(m.themeSel, 0, len(all)-1)
+
+	// A config with many palettes must not push the box off the screen.
+	start, end := 0, len(all)
+	if limit := max(3, m.h-10); len(all) > limit {
+		start = clamp(sel-limit/2, 0, len(all)-limit)
+		end = start + limit
+	}
+	for i, t := range all[start:end] {
+		swatch := swatch(t)
+		name := t.Name
+		if t.Extends != "" {
+			name += " extends " + t.Extends
+		}
+
+		if start+i == sel {
+			lines = append(lines, "▸ "+swatch+" "+stSel.Render(name))
+			continue
+		}
+		lines = append(lines, "  "+swatch+" "+stText.Render(name))
+	}
+
+	title := fmt.Sprintf("palette · %d/%d", sel+1, len(all))
+	height := len(lines) + 2
+	box := frame(title, lines, innerW+2, height, true)
+	return strings.Split(box, "\n")
+}
+
+// swatch paints the roles a palette fills: accent, second accent, ok, warn
+// and bad. Five blocks are enough to tell two palettes apart at a glance.
+func swatch(t theme.Theme) string {
+	block := func(hex string) string {
+		return lipgloss.NewStyle().Foreground(lipgloss.Color(hex)).Render("███")
+	}
+	return block(t.Accent) + " " + block(t.Accent2) + " " + block(t.Ok) + " " +
+		block(t.Warn) + " " + block(t.Bad)
 }

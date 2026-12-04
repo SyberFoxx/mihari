@@ -168,8 +168,11 @@ func taskLine(line string) (string, bool, bool) {
 	upper := strings.ToUpper(text)
 	done := strings.Contains(upper, "HECHO") ||
 		strings.Contains(upper, "SHIPPED") ||
+		strings.Contains(upper, "DONE") ||
 		strings.Contains(upper, "[X]")
 	pending := strings.Contains(upper, "PENDIENTE") ||
+		strings.Contains(upper, "PENDING") ||
+		strings.Contains(upper, "TODO") ||
 		strings.Contains(upper, "UNDESIGNED") ||
 		strings.Contains(upper, "IN PROGRESS") ||
 		strings.Contains(upper, "[ ]")

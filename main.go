@@ -81,18 +81,29 @@ func main() {
 	if cfgErr != nil {
 		fmt.Fprintf(os.Stderr, "mihari: config: %v\n", cfgErr)
 	}
-	for _, palette := range cfg.Themes {
-		theme.Register(palette)
-	}
-	if dir, err := config.ThemesDir(); err == nil {
+
+	// The palette registry can be rebuilt at any time: the picker calls this
+	// to pick up a theme file saved while the panel is running.
+	loadThemes := func(report bool) {
+		theme.Reset()
+		for _, palette := range cfg.Themes {
+			theme.Register(palette)
+		}
+		dir, err := config.ThemesDir()
+		if err != nil {
+			return
+		}
 		extra, issues := config.LoadThemes(dir)
 		for _, palette := range extra {
 			theme.Register(palette)
 		}
-		for _, issue := range issues {
-			fmt.Fprintln(os.Stderr, "mihari: config:", issue)
+		if report {
+			for _, issue := range issues {
+				fmt.Fprintln(os.Stderr, "mihari: config:", issue)
+			}
 		}
 	}
+	loadThemes(true)
 	if *dumpTheme {
 		palette := theme.ByName(cfg.Theme)
 		palette.Name = "mine"
@@ -119,6 +130,7 @@ func main() {
 	}
 
 	ui.SetTheme(cfg.Theme)
+	ui.SetThemeSource(func() { loadThemes(false) })
 	ui.SetIcons(iconsEnabled(cfg.Icons))
 	ui.SetBorder(cfg.Style.Border)
 	ui.SetGlyphs(cfg.Style.Glyphs)

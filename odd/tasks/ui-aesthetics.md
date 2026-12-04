@@ -1,0 +1,58 @@
+# ui-aesthetics — the visual layer of the panel
+
+Branch: main · Delivery: work-unit commits · Runner: `go test ./...`
+
+## Specs
+
+S1. Every repository wears a stable accent colour derived from its name, inside
+the current palette's range. The same name is the same hue across runs and
+themes, and the name never loses that hue when it is dirty; the dirty count
+keeps carrying the warning colour.
+
+S2. `t` opens a palette picker instead of cycling blindly. `↑ ↓` move and
+preview the whole panel live, `enter` keeps the palette and saves it to the
+config, `esc` restores the one that was active when the picker opened. The
+picker re-reads `~/.config/mihari/themes/*.json` first, so a palette saved on
+disk appears without restarting.
+
+S3. Box drawing is part of the theme: rounded, heavy, double and ASCII frames,
+with a one-cell shadow under overlays and toasts.
+
+S4. The first frame is a reveal: the wordmark draws itself while the scan
+counts roots, and the empty state shows ASCII art instead of a bare sentence.
+
+S5. The terminal title carries `mihari · N piden atención` through OSC, and a
+repository that changes under the watcher emits an OSC 9 notification.
+
+S6. Motion is opt-in (`motion: true` in the config): a slow drift of the header
+gradient, a spinner tinted with the palette, and eased scrolling. With motion
+off nothing repaints between events.
+
+S7. Extra charts that answer questions the panel cannot answer yet: a 24-hour
+radial clock of when commits happen, a language breakdown, and a pulse line of
+the last month.
+
+## Tasks
+
+- A1 — S1 — per-repository accent colour — inline — done
+- A2 — S2 — palette picker with live preview and theme reload — inline — done
+- A3 — S3 — borders and shadows as part of the theme — pending
+- A4 — S4 — boot reveal and ASCII empty state — pending
+- A5 — S5 — terminal title and notifications — pending
+- A6 — S6 — optional motion — pending
+- A7 — S7 — commit clock, languages and pulse — pending
+
+## Log
+
+- L1: "agregemos estas esteticas como tareas para el repo, que los lea mihari y
+  vamos a ir agregando las 2 primeras que son el color propio y el selector
+  para luego ir por los demas poco a poco"
+- L2: `t` already cycled palettes before this feature; S2 replaces that blind
+  cycle with a picker and keeps the saved-name contract of the config.
+- L3: A1 verified with `go test ./...`, `go test -race ./...`, `go vet ./...` and
+  a regenerated golden frame; the accent is covered by the theme rotation test
+  and by the stability test in the UI package.
+- L4: A2 verified the same way. The picker previews on the arrows, `enter`
+  writes the config once, `esc` restores the palette that was active when it
+  opened, and the reload hook is installed by main so a theme file saved while
+  the panel runs appears without restarting.

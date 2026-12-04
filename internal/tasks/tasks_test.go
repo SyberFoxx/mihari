@@ -158,3 +158,21 @@ func TestCheckboxHandlesEveryBullet(t *testing.T) {
 		}
 	}
 }
+
+func TestReadUnderstandsEnglishMarkers(t *testing.T) {
+	repo := t.TempDir()
+	write(t, repo, "english.md", `# feature
+
+## Tasks
+
+- T1 — S1 — a finished thing — inline — done
+- T2 — S1 — a thing in flight — inline — in progress
+- T3 — S1 — a thing not started — inline — pending
+- T4 — S1 — an exported task — delegated — shipped 1.2.0
+`)
+
+	list := Read(repo)
+	if list.Pending() != 2 || list.Done() != 2 {
+		t.Fatalf("pending=%d done=%d, want 2 and 2: %+v", list.Pending(), list.Done(), list.Items)
+	}
+}

@@ -162,6 +162,13 @@ func (m Model) View() string {
 		y := max(0, (len(bodyLines)-len(box))/2)
 		bodyLines = composeAt(bodyLines, box, x, y, m.w)
 	}
+	if m.mode == modeThemes {
+		box := m.themeBox()
+		boxWidth := visibleWidth(box[0])
+		x := max(0, (m.w-boxWidth)/2)
+		y := max(0, (len(bodyLines)-len(box))/2)
+		bodyLines = composeAt(bodyLines, box, x, y, m.w)
+	}
 	if m.toast != "" {
 		box := m.toastBox()
 		boxWidth := visibleWidth(box[0])
@@ -253,6 +260,8 @@ func (m Model) leftPane(w, h int) string {
 		title = "mihari · /" + m.query + "▏"
 	case modePalette:
 		title = "mihari"
+	case modeThemes:
+		title = "mihari · palette"
 	default:
 		if m.query != "" {
 			title = "mihari · /" + m.query
@@ -318,10 +327,10 @@ func repoRowPlain(st gitx.State, width int) string {
 func repoRowColored(st gitx.State, width int) string {
 	r := newRow(st, width)
 
-	nameStyle := stText
+	nameStyle := repoAccent(st.Name)
 	dirtyStyle := stDim
 	if st.Dirty > 0 {
-		nameStyle = stWarn.Bold(true)
+		nameStyle = nameStyle.Bold(true)
 		dirtyStyle = stWarn
 	}
 	if st.Conflicts > 0 {
@@ -557,7 +566,7 @@ func (m Model) summaryLines(st gitx.State, inner, avail int) []string {
 	}
 
 	lines := []string{
-		" " + stAccent.Render(branch) + stDim.Render("  ·  "+sync),
+		" " + repoAccent(st.Name).Render("● ") + stAccent.Render(branch) + stDim.Render("  ·  "+sync),
 		kv(iFile+"path", st.Path),
 		kv(iUpstream+"upstream", orDash(st.Upstream)),
 		kv(iTag+"tag", tagLine(st)),
@@ -582,7 +591,10 @@ func (m Model) summaryLines(st gitx.State, inner, avail int) []string {
 		lines = append(lines, "  "+stAccent.Render(row))
 	}
 
-	if avail >= len(lines)+11 {
+	// The calendar is nine rows (a blank, the month names, seven weeks) and
+	// three more rows close the summary after it: only draw it when the whole
+	// body fits without scrolling.
+	if avail >= len(lines)+12 {
 		cols := min(53, max(8, inner-2))
 		if grid, months := calendarGrid(st.Daily, now, cols); grid != nil {
 			lines = append(lines, "", " "+stDim.Render(strings.TrimRight(months, " ")))
@@ -627,7 +639,7 @@ func (m Model) remoteCard(st gitx.State, now time.Time) []string {
 	}
 
 	lines := []string{
-		" " + stAccent.Render(st.FullName) + stDim.Render("  ·  "+visibility),
+		" " + repoAccent(st.Name).Render("● ") + stAccent.Render(st.FullName) + stDim.Render("  ·  "+visibility),
 		kv(iFile+"language", orDash(st.Language)),
 		kv(iClock+"pushed", fmt.Sprintf("%s ago", ago(st.PushedAt, now))),
 		kv(iUpstream+"stars", fmt.Sprintf("%d", st.Stars)),
@@ -1114,6 +1126,8 @@ func (m Model) footer() string {
 		keys = "/ " + m.query + "▏  enter keeps · esc clears"
 	case modePalette:
 		keys = "↑↓ move · enter runs · esc closes"
+	case modeThemes:
+		keys = "↑↓ preview · enter keeps and saves · esc restores"
 	}
 	line := stDim.Render(" " + keys)
 
@@ -1297,7 +1311,7 @@ var helpLines = []string{
 	"    J K               previous / next file, commit or branch",
 	"",
 	"  panel",
-	"    r rescan · t palette · ? help · q quit",
+	"    r rescan · t palette picker · ? help · q quit",
 	"",
 	"  read-only by design: nothing here stages, commits, pushes or resets.",
 	"  for the surgery, open lazygit or plain git.",

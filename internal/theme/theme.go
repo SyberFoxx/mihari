@@ -1,6 +1,13 @@
 // Package theme holds the colour palettes the panel can wear.
 package theme
 
+import (
+	"fmt"
+	"math"
+	"strconv"
+	"strings"
+)
+
 // Theme is a named palette of hex colours.
 type Theme struct {
 	Name    string `json:"name"`
@@ -140,4 +147,104 @@ func Next(name string) Theme {
 		}
 	}
 	return palettes[0]
+}
+
+// Rotate turns a #rrggbb colour by degrees around the wheel, keeping its
+// saturation and its lightness. A repository accent is a rotation of the
+// palette accent, so every name gets a hue of its own without leaving the
+// range the theme was designed for.
+func Rotate(hex string, degrees float64) string {
+	r, g, b, ok := parseHex(hex)
+	if !ok {
+		return hex
+	}
+
+	h, s, l := rgbToHSL(r, g, b)
+	h = math.Mod(h+degrees, 360)
+	if h < 0 {
+		h += 360
+	}
+
+	rr, gg, bb := hslToRGB(h, s, l)
+	return fmt.Sprintf("#%02x%02x%02x", rr, gg, bb)
+}
+
+func parseHex(s string) (int, int, int, bool) {
+	s = strings.TrimPrefix(strings.TrimSpace(s), "#")
+	if len(s) != 6 {
+		return 0, 0, 0, false
+	}
+	v, err := strconv.ParseUint(s, 16, 32)
+	if err != nil {
+		return 0, 0, 0, false
+	}
+	return int(v>>16) & 0xff, int(v>>8) & 0xff, int(v) & 0xff, true
+}
+
+func rgbToHSL(r, g, b int) (h, s, l float64) {
+	rf, gf, bf := float64(r)/255, float64(g)/255, float64(b)/255
+	high := math.Max(rf, math.Max(gf, bf))
+	low := math.Min(rf, math.Min(gf, bf))
+	l = (high + low) / 2
+
+	if high == low {
+		return 0, 0, l
+	}
+
+	d := high - low
+	if l > 0.5 {
+		s = d / (2 - high - low)
+	} else {
+		s = d / (high + low)
+	}
+
+	switch high {
+	case rf:
+		h = (gf - bf) / d
+		if gf < bf {
+			h += 6
+		}
+	case gf:
+		h = (bf-rf)/d + 2
+	default:
+		h = (rf-gf)/d + 4
+	}
+	return h * 60, s, l
+}
+
+func hslToRGB(h, s, l float64) (int, int, int) {
+	if s == 0 {
+		v := int(math.Round(l * 255))
+		return v, v, v
+	}
+
+	q := l + s - l*s
+	if l < 0.5 {
+		q = l * (1 + s)
+	}
+	p := 2*l - q
+
+	h /= 360
+	r := hueToRGB(p, q, h+1.0/3)
+	g := hueToRGB(p, q, h)
+	b := hueToRGB(p, q, h-1.0/3)
+	return int(math.Round(r * 255)), int(math.Round(g * 255)), int(math.Round(b * 255))
+}
+
+func hueToRGB(p, q, t float64) float64 {
+	if t < 0 {
+		t++
+	}
+	if t > 1 {
+		t--
+	}
+	switch {
+	case t < 1.0/6:
+		return p + (q-p)*6*t
+	case t < 1.0/2:
+		return q
+	case t < 2.0/3:
+		return p + (q-p)*(2.0/3-t)*6
+	}
+	return p
 }

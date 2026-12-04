@@ -52,6 +52,7 @@ const (
 	modeNormal mode = iota
 	modeFilter
 	modePalette
+	modeThemes
 )
 
 // Sorting orders the list under the left pane.
@@ -191,6 +192,8 @@ type Model struct {
 	query    string
 	palQuery string
 	palette  int
+	themeSel int
+	themeWas string
 
 	toast     string
 	toastWarn bool
@@ -500,6 +503,8 @@ func (m Model) handleKey(key tea.KeyMsg) (tea.Model, tea.Cmd) {
 		return m.handleFilterKey(key)
 	case modePalette:
 		return m.handlePaletteKey(key)
+	case modeThemes:
+		return m.handleThemeKey(key)
 	}
 
 	switch key.String() {
@@ -528,12 +533,7 @@ func (m Model) handleKey(key tea.KeyMsg) (tea.Model, tea.Cmd) {
 		return m, nil
 
 	case "t":
-		next := theme.Next(Current.Name)
-		setTheme(next)
-		if m.onTheme != nil {
-			m.onTheme(next.Name)
-		}
-		return m.toastCmd("palette · "+next.Name, false)
+		return m.openThemes()
 
 	case "/":
 		m.mode = modeFilter
@@ -766,6 +766,70 @@ func (m Model) handlePaletteKey(key tea.KeyMsg) (tea.Model, tea.Cmd) {
 		m.palette = 0
 		return m, nil
 	}
+	return m, nil
+}
+
+// reloadThemes is installed by main so the picker can re-read the palette
+// files that live next to the config. Nil keeps the startup registry.
+var reloadThemes func()
+
+// SetThemeSource installs the reload the palette picker runs when it opens.
+func SetThemeSource(reload func()) { reloadThemes = reload }
+
+// openThemes opens the picker with the palette that is active right now.
+func (m Model) openThemes() (tea.Model, tea.Cmd) {
+	if reloadThemes != nil {
+		reloadThemes()
+	}
+	// A palette file can disappear while it is the active one; fall back
+	// through the registry instead of keeping a colour that no longer exists.
+	setTheme(theme.ByName(Current.Name))
+
+	names := theme.Names()
+	m.themeWas = Current.Name
+	m.themeSel = 0
+	for i, name := range names {
+		if name == Current.Name {
+			m.themeSel = i
+		}
+	}
+	m.mode = modeThemes
+	return m, nil
+}
+
+// handleThemeKey previews with the arrows and only writes on enter.
+func (m Model) handleThemeKey(key tea.KeyMsg) (tea.Model, tea.Cmd) {
+	names := theme.Names()
+	if len(names) == 0 {
+		m.mode = modeNormal
+		return m, nil
+	}
+	m.themeSel = clamp(m.themeSel, 0, len(names)-1)
+
+	switch key.String() {
+	case "esc", "q", "ctrl+c":
+		setTheme(theme.ByName(m.themeWas))
+		m.mode = modeNormal
+		return m, nil
+	case "enter", "t":
+		name := names[m.themeSel]
+		setTheme(theme.ByName(name))
+		m.mode = modeNormal
+		if m.onTheme != nil {
+			m.onTheme(name)
+		}
+		return m.toastCmd("palette · "+name+" · saved", false)
+	case "up", "k":
+		m.themeSel = max(0, m.themeSel-1)
+	case "down", "j":
+		m.themeSel = min(len(names)-1, m.themeSel+1)
+	case "home", "g":
+		m.themeSel = 0
+	case "end", "G":
+		m.themeSel = len(names) - 1
+	}
+
+	setTheme(theme.ByName(names[m.themeSel]))
 	return m, nil
 }
 
@@ -1191,7 +1255,7 @@ func (m Model) openRepo() (tea.Model, tea.Cmd) {
 // paletteActions is every command the palette offers.
 var paletteActions = []string{
 	"Rescan repositories",
-	"Next colour palette",
+	"Choose a colour palette",
 	"Go to Summary",
 	"Go to Changes",
 	"Go to History",
@@ -1234,13 +1298,8 @@ func (m Model) runAction(action string) (tea.Model, tea.Cmd) {
 	case "Rescan repositories":
 		m.loading = true
 		return m, tea.Batch(m.fetch(), m.spinner.Tick)
-	case "Next colour palette":
-		next := theme.Next(Current.Name)
-		setTheme(next)
-		if m.onTheme != nil {
-			m.onTheme(next.Name)
-		}
-		return m.toastCmd("palette · "+next.Name, false)
+	case "Choose a colour palette":
+		return m.openThemes()
 	case "Go to Summary":
 		return m.setTab(tabSummary)
 	case "Go to Changes":

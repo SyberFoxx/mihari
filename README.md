@@ -68,7 +68,7 @@ It reports. The surgery stays in `lazygit`, `gita` or plain `git`.
 | `s` | cycle side-by-side diff: auto · off · on |
 | `S` | cycle sort: name · activity · changed · group |
 | `w` | toggle live refresh (watches `.git` with fsnotify) |
-| `t` | next colour palette (saved to the config) |
+| `t` | palette picker: arrows preview live, `enter` keeps and saves, `esc` restores |
 | `r` | rescan everything |
 | `ctrl+g` | turn the host view on or off (saved to the config) |
 | `ctrl+s` | scope the list: all · local only · github only |
@@ -179,7 +179,13 @@ Written on first run to `~/.config/mihari/config.json`:
 
 Extra palettes are also read from `~/.config/mihari/themes/*.json`, one palette
 per file. A palette can be partial: name the one it extends and change only
-what you want.
+what you want. The picker re-reads that directory when it opens, so a palette
+saved on disk is there without restarting.
+
+Every repository also wears a hue of its own: a stable rotation of the palette
+accent derived from its name. `downlink` keeps its colour across runs, tabs and
+themes, which makes the list readable by shape and colour instead of by name
+alone.
 
 ```json
 {
