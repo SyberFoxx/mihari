@@ -38,6 +38,13 @@ const (
 
 var tabNames = [tabCount]string{"Summary", "Changes", "History", "Branches", "Readme", "Tasks", "Graph", "Timeline"}
 
+// focus is which half of the screen owns the arrows. The list and the pane
+// are both scrollable, so exactly one of them can answer the keyboard.
+const (
+	focusList = iota
+	focusDetail
+)
+
 // mode is which surface owns the keyboard.
 type mode int
 
@@ -138,6 +145,7 @@ type Model struct {
 
 	sel     int
 	tab     tabID
+	focus   int
 	fileSel int
 
 	diffOffset int
@@ -509,11 +517,14 @@ func (m Model) handleKey(key tea.KeyMsg) (tea.Model, tea.Cmd) {
 	case "esc":
 		if m.help {
 			m.help = false
+			return m, nil
 		}
 		if m.query != "" {
 			m.query = ""
 			m.sel = m.firstVisible()
+			return m, nil
 		}
+		m.focus = focusList
 		return m, nil
 
 	case "t":
@@ -551,14 +562,33 @@ func (m Model) handleKey(key tea.KeyMsg) (tea.Model, tea.Cmd) {
 		m.sortStates()
 		return m.toastCmd("sort · "+sortNames[m.sortMode], false)
 
-	case "up", "k", "left", "h":
+	case "up", "k":
+		if m.focus == focusDetail {
+			m.scroll(-1)
+			return m, nil
+		}
 		return m.moveRepo(-1)
 
-	case "down", "j", "right", "l":
+	case "down", "j":
+		if m.focus == focusDetail {
+			m.scroll(+1)
+			return m, nil
+		}
 		return m.moveRepo(+1)
 
-	case "1", "2", "3", "4", "5", "6", "7":
-		return m.setTab(tabID(int(key.String()[0]-'0') - 1))
+	case "left", "h":
+		m.focus = focusList
+		return m, nil
+
+	case "right", "l", "enter":
+		if len(m.states) == 0 {
+			return m, nil
+		}
+		m.focus = focusDetail
+		return m, nil
+
+	case "1", "2", "3", "4", "5", "6", "7", "8":
+		return m.setTab(tabID(key.String()[0] - '1'))
 
 	case "tab":
 		return m.setTab((m.tab + 1) % tabCount)
@@ -580,6 +610,7 @@ func (m Model) handleKey(key tea.KeyMsg) (tea.Model, tea.Cmd) {
 		}
 		if m.tab == tabBranches && len(m.states) > 0 && m.branchSel < len(m.states[m.sel].Branches)-1 {
 			m.branchSel++
+			m.diffOffset = 0
 			return m, m.loadBranchDiff(m.sel)
 		}
 		if m.tab == tabHistory && len(m.states) > 0 && m.commitSel < len(m.states[m.sel].Recent)-1 {
@@ -596,6 +627,7 @@ func (m Model) handleKey(key tea.KeyMsg) (tea.Model, tea.Cmd) {
 		}
 		if m.tab == tabBranches && m.branchSel > 0 {
 			m.branchSel--
+			m.diffOffset = 0
 			return m, m.loadBranchDiff(m.sel)
 		}
 		if m.tab == tabHistory && m.commitSel > 0 {
@@ -738,15 +770,16 @@ func (m Model) handlePaletteKey(key tea.KeyMsg) (tea.Model, tea.Cmd) {
 }
 
 func (m Model) handleMouse(msg tea.MouseMsg) (tea.Model, tea.Cmd) {
+	inPane := msg.X >= m.listPaneWidth()
 	switch msg.Button {
 	case tea.MouseButtonWheelUp:
-		if m.tab == tabChanges || m.tab == tabReadme {
+		if inPane {
 			m.scroll(-3)
 			return m, nil
 		}
 		return m.moveRepo(-1)
 	case tea.MouseButtonWheelDown:
-		if m.tab == tabChanges || m.tab == tabReadme {
+		if inPane {
 			m.scroll(+3)
 			return m, nil
 		}
@@ -755,6 +788,13 @@ func (m Model) handleMouse(msg tea.MouseMsg) (tea.Model, tea.Cmd) {
 		if msg.Action != tea.MouseActionPress {
 			return m, nil
 		}
+		if inPane {
+			if len(m.states) > 0 {
+				m.focus = focusDetail
+			}
+			return m, nil
+		}
+		m.focus = focusList
 		if idx, ok := m.repoAtRow(msg.Y); ok {
 			return m.selectRepo(idx)
 		}

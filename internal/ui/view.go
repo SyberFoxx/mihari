@@ -123,6 +123,15 @@ func SetBorder(kind string) {
 
 const listWidth = 46
 
+// listPaneWidth is where the list ends and the pane begins.
+func (m Model) listPaneWidth() int {
+	leftW := listWidth
+	if rest := m.w - leftW; rest < 40 {
+		leftW = max(30, m.w-40)
+	}
+	return leftW
+}
+
 // View draws the whole panel.
 func (m Model) View() string {
 	if m.w <= 0 || m.h <= 0 {
@@ -132,10 +141,7 @@ func (m Model) View() string {
 		return fmt.Sprintf("repos · terminal too small (%d×%d)\nneed at least 56×14", m.w, m.h)
 	}
 
-	leftW := listWidth
-	if rest := m.w - leftW; rest < 40 {
-		leftW = max(30, m.w-40)
-	}
+	leftW := m.listPaneWidth()
 	bodyH := max(6, m.h-2)
 
 	var body string
@@ -252,7 +258,7 @@ func (m Model) leftPane(w, h int) string {
 			title = "mihari · /" + m.query
 		}
 	}
-	return frame(title, lines, w, h, false)
+	return frame(title, lines, w, h, m.focus == focusList)
 }
 
 // row is one repository row, already fitted to its columns.
@@ -380,9 +386,37 @@ func (m Model) rightPane(w, h int) string {
 		body = m.timelineLines(avail)
 	}
 
+	// Tabs that draw a list rather than a paged body scroll as a whole; the
+	// ones that page themselves (diff, readme, graph, timeline) already know
+	// how to move. Windowing twice would move the content twice as fast.
+	switch m.tab {
+	case tabSummary, tabHistory, tabBranches, tabTasks:
+		body = windowLines(body, m.diffOffset, avail)
+	}
+
 	lines := append(append([]string{}, tabRows...), "")
 	lines = append(lines, body...)
-	return frame(st.Name+"  ·  "+tabNames[m.tab], lines, w, h, true)
+	return frame(st.Name+"  ·  "+tabNames[m.tab], lines, w, h, m.focus == focusDetail)
+}
+
+// windowLines shows one screenful of a longer body and says where it is. The
+// scroll position is clamped here, so a body that shrank never leaves the
+// viewport past its end.
+func windowLines(lines []string, offset, height int) []string {
+	height = max(1, height)
+	if len(lines) <= height {
+		return lines
+	}
+
+	body := max(1, height-1) // one row belongs to the position hint
+	offset = clamp(offset, 0, len(lines)-body)
+	end := min(len(lines), offset+body)
+
+	out := make([]string, 0, body+1)
+	out = append(out, lines[offset:end]...)
+	out = append(out, stDim.Render(fmt.Sprintf("  %d–%d of %d · ↑↓ scroll · g/G ends",
+		offset+1, end, len(lines))))
+	return out
 }
 
 // tabGroups are the two halves of the panel: what this repository is doing,
@@ -390,7 +424,7 @@ func (m Model) rightPane(w, h int) string {
 // when it does not, so a narrow terminal loses a line instead of a tab.
 var tabGroups = [][]tabID{
 	{tabSummary, tabChanges, tabHistory, tabBranches},
-	{tabReadme, tabTasks, tabTimeline},
+	{tabReadme, tabTasks, tabGraph, tabTimeline},
 }
 
 // tabBarRows lays the tabs out, cheapest shape first: one row with counts, one
@@ -1071,7 +1105,10 @@ func diffLine(line string) string {
 }
 
 func (m Model) footer() string {
-	keys := "↑↓ repo · ctrl+s scope · ctrl+g github · 1-7 tabs · J/K file or commit · / filter · ! attention · d lazygit · S sort · t theme · q quit"
+	keys := "↑↓ repo · enter pane · J/K file or commit · 1-8 tabs · ctrl+s scope · ctrl+g github · / filter · ! attention · d lazygit · S sort · t theme · q quit"
+	if m.focus == focusDetail && !m.help {
+		keys = "↑↓ scroll the pane · ctrl+d/u a page · g/G ends · J/K file or commit · esc back to the list · q quit"
+	}
 	switch m.mode {
 	case modeFilter:
 		keys = "/ " + m.query + "▏  enter keeps · esc clears"
@@ -1247,19 +1284,20 @@ var helpLines = []string{
 	"",
 	"  navigation",
 	"    ↑ ↓ / j k         previous / next repository",
-	"    1 2 3 4           summary · changes · history · branches",
+	"    enter / l         read the pane: arrows scroll it",
+	"    esc / h           back to the list",
+	"    1 … 8             summary · changes · history · branches ·",
+	"                      readme · tasks · graph · timeline",
 	"    tab / shift+tab   cycle tabs",
 	"",
-	"  changes",
-	"    J K               previous / next file",
-	"    ctrl+d / ctrl+u   scroll the diff",
-	"    g G               top / bottom of the diff",
+	"  pane",
+	"    ↑ ↓ / j k         scroll the pane one line",
+	"    ctrl+d / ctrl+u   scroll half a screen",
+	"    g G               top / bottom",
+	"    J K               previous / next file, commit or branch",
 	"",
 	"  panel",
-	"    r                 rescan every repository",
-	"    t                 next colour palette (saved to the config)",
-	"    ?                 close this help",
-	"    q                 quit",
+	"    r rescan · t palette · ? help · q quit",
 	"",
 	"  read-only by design: nothing here stages, commits, pushes or resets.",
 	"  for the surgery, open lazygit or plain git.",

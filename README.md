@@ -33,7 +33,7 @@ the state of everything, right now, and where should I put today.**
 
 It reports. The surgery stays in `lazygit`, `gita` or plain `git`.
 
-## Five tabs
+## Eight tabs
 
 | Tab | What it shows |
 |---|---|
@@ -51,11 +51,14 @@ It reports. The surgery stays in `lazygit`, `gita` or plain `git`.
 | Key | Action |
 |---|---|
 | `↑ ↓ j k` | previous / next repository |
-| `1`–`6` | Summary · Changes · History · Branches · Readme · Timeline |
+| `enter` / `l` | move into the pane: the arrows scroll what you are reading |
+| `esc` / `h` | back to the list |
+| `1`–`8` | Summary · Changes · History · Branches · Readme · Tasks · Graph · Timeline |
 | `tab` / `shift+tab` | cycle tabs |
 | `[` / `]` | jump between the two tab groups |
 | `J` `K` | previous / next file, commit in History, or branch in Branches |
-| `ctrl+d` / `ctrl+u` | scroll the diff or the readme |
+| `ctrl+d` / `ctrl+u` | scroll half a screen |
+| `g` / `G` | top or bottom of the pane |
 | `/` | filter repositories (fuzzy, ranked) |
 | `ctrl+k` | command palette |
 | `y` | copy the path, the branch, or the GitHub link of the selected commit |
