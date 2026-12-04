@@ -10,6 +10,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"sort"
 	"strconv"
 	"strings"
 	"time"
@@ -90,6 +91,7 @@ type History struct {
 	NoCommits  bool           `json:"noCommits"`
 	WeekCounts []int          `json:"weekCounts"`
 	Daily      map[string]int `json:"daily"`
+	Hours      []int          `json:"hours"`
 	Tag        string         `json:"tag"`
 	TagAhead   int            `json:"tagAhead"`
 }
@@ -126,6 +128,7 @@ type State struct {
 	NoCommits  bool
 	WeekCounts []int
 	Daily      map[string]int
+	Hours      []int
 
 	Branches []Branch
 	Base     string
@@ -230,6 +233,7 @@ func Collect(path, name, group string, now time.Time, prev *History) State {
 		stamps := parseStamps(actOut)
 		st.WeekCounts = bucketWeeks(stamps, now, Weeks)
 		st.Daily = bucketDaily(stamps, now, YearDays)
+		st.Hours = bucketHours(stamps)
 	}
 
 	return st
@@ -661,6 +665,18 @@ func parseStamps(out []byte) []int64 {
 	return stamps
 }
 
+// bucketHours counts commits by local hour of the day, so a clock can show
+// when the work actually happens.
+func bucketHours(stamps []int64) []int {
+	out := make([]int, 24)
+	for _, ts := range stamps {
+		if h := time.Unix(ts, 0).Local().Hour(); h >= 0 && h < 24 {
+			out[h]++
+		}
+	}
+	return out
+}
+
 func bucketWeeks(stamps []int64, now time.Time, weeks int) []int {
 	out := make([]int, weeks)
 	nowSec := now.Unix()
@@ -796,6 +812,7 @@ func (s *State) HistorySnapshot() History {
 		NoCommits:  s.NoCommits,
 		WeekCounts: s.WeekCounts,
 		Daily:      s.Daily,
+		Hours:      s.Hours,
 		Tag:        s.Tag,
 		TagAhead:   s.TagAhead,
 	}
@@ -807,6 +824,104 @@ func (s *State) applyHistory(h History) {
 	s.NoCommits = h.NoCommits
 	s.WeekCounts = h.WeekCounts
 	s.Daily = h.Daily
+	s.Hours = h.Hours
 	s.Tag = h.Tag
 	s.TagAhead = h.TagAhead
+}
+
+// Language is how much of a repository is written in one language, counted by
+// tracked file rather than by byte: it is cheap, offline and honest enough to
+// answer "what is this made of".
+type Language struct {
+	Name  string
+	Files int
+}
+
+// languageByExt is the map from extension to the name a human expects. The
+// long tail falls into "other" instead of inventing a label per suffix.
+var languageByExt = map[string]string{
+	".go": "Go", ".rs": "Rust", ".py": "Python", ".rb": "Ruby",
+	".ts": "TypeScript", ".tsx": "TypeScript", ".js": "JavaScript", ".jsx": "JavaScript",
+	".svelte": "Svelte", ".vue": "Vue", ".astro": "Astro",
+	".java": "Java", ".kt": "Kotlin", ".swift": "Swift", ".dart": "Dart",
+	".c": "C", ".h": "C", ".cc": "C++", ".cpp": "C++", ".hpp": "C++", ".cs": "C#",
+	".php": "PHP", ".ex": "Elixir", ".exs": "Elixir", ".erl": "Erlang",
+	".clj": "Clojure", ".hs": "Haskell", ".ml": "OCaml", ".scala": "Scala",
+	".lua": "Lua", ".zig": "Zig", ".qml": "QML", ".nim": "Nim",
+	".sh": "Shell", ".bash": "Shell", ".zsh": "Shell", ".fish": "Shell",
+	".sql": "SQL", ".html": "HTML", ".css": "CSS", ".scss": "SCSS", ".sass": "Sass",
+	".md": "Markdown", ".mdx": "Markdown", ".rst": "reStructuredText", ".tex": "TeX",
+	".json": "JSON", ".yml": "YAML", ".yaml": "YAML", ".toml": "TOML",
+	".xml": "XML", ".proto": "Protobuf", ".graphql": "GraphQL",
+	".vim": "Vim script", ".el": "Emacs Lisp", ".ipynb": "Notebook",
+	".tf": "Terraform", ".nix": "Nix",
+}
+
+// Languages counts the tracked files of a repository by language. One
+// read-only `git ls-files`, nothing else.
+func Languages(repoPath string, timeout time.Duration) []Language {
+	out, err := run(repoPath, timeout, "ls-files", "-z")
+	if err != nil {
+		return nil
+	}
+	return ParseLanguages(strings.Split(string(out), "\x00"))
+}
+
+// ParseLanguages groups paths by language, keeps the five biggest and folds
+// the rest into "other". Ties sort by name so the result never shuffles.
+func ParseLanguages(paths []string) []Language {
+	counts := map[string]int{}
+	for _, path := range paths {
+		path = strings.TrimSpace(path)
+		if path == "" {
+			continue
+		}
+		counts[languageOf(path)]++
+	}
+
+	list := make([]Language, 0, len(counts))
+	for name, files := range counts {
+		list = append(list, Language{Name: name, Files: files})
+	}
+	sort.Slice(list, func(i, j int) bool {
+		if list[i].Files != list[j].Files {
+			return list[i].Files > list[j].Files
+		}
+		return list[i].Name < list[j].Name
+	})
+
+	const keep = 5
+	if len(list) <= keep {
+		return list
+	}
+
+	rest := 0
+	for _, lang := range list[keep:] {
+		rest += lang.Files
+	}
+
+	out := append([]Language(nil), list[:keep]...)
+	for i := range out {
+		if out[i].Name == "other" {
+			out[i].Files += rest
+			return out
+		}
+	}
+	return append(out, Language{Name: "other", Files: rest})
+}
+
+// languageOf names the language of one tracked path.
+func languageOf(path string) string {
+	switch filepath.Base(path) {
+	case "Dockerfile", "Containerfile":
+		return "Docker"
+	case "Makefile", "makefile", "GNUmakefile":
+		return "Make"
+	case "CMakeLists.txt":
+		return "CMake"
+	}
+	if name, ok := languageByExt[strings.ToLower(filepath.Ext(path))]; ok {
+		return name
+	}
+	return "other"
 }

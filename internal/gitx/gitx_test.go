@@ -1,6 +1,7 @@
 package gitx
 
 import (
+	"fmt"
 	"testing"
 	"time"
 )
@@ -137,5 +138,75 @@ func TestWeeklyCountsMatchesTheCalendarColumns(t *testing.T) {
 	}
 	if got[47] != 4 {
 		t.Errorf("four weeks back = %d, want 4", got[47])
+	}
+}
+
+func TestBucketHoursCountsTheLocalClock(t *testing.T) {
+	stamps := []int64{
+		time.Date(2026, 12, 4, 22, 15, 0, 0, time.Local).Unix(),
+		time.Date(2026, 12, 4, 22, 45, 0, 0, time.Local).Unix(),
+		time.Date(2026, 12, 4, 9, 5, 0, 0, time.Local).Unix(),
+	}
+
+	hours := bucketHours(stamps)
+	if len(hours) != 24 {
+		t.Fatalf("hours = %d, want 24", len(hours))
+	}
+	if hours[22] != 2 || hours[9] != 1 {
+		t.Errorf("hours[22]=%d hours[9]=%d, want 2 and 1", hours[22], hours[9])
+	}
+}
+
+func TestParseLanguagesKeepsTheBiggestAndFoldsTheRest(t *testing.T) {
+	langs := ParseLanguages([]string{
+		"main.go", "ui/model.go", "ui/view.go",
+		"README.md", "docs/themes.md",
+		"app.ts", "Dockerfile", "script.py", "lib.rs", "weird.zzz",
+	})
+
+	want := []Language{
+		{Name: "Go", Files: 3},
+		{Name: "Markdown", Files: 2},
+		{Name: "Docker", Files: 1},
+		{Name: "Python", Files: 1},
+		{Name: "Rust", Files: 1},
+		{Name: "other", Files: 2},
+	}
+	if len(langs) != len(want) {
+		t.Fatalf("got %d languages, want %d: %+v", len(langs), len(want), langs)
+	}
+	for i := range want {
+		if langs[i] != want[i] {
+			t.Errorf("language %d = %+v, want %+v", i, langs[i], want[i])
+		}
+	}
+
+	// "other" already in the top five absorbs the tail instead of appearing
+	// twice.
+	paths := make([]string, 0, 20)
+	for i := 0; i < 10; i++ {
+		paths = append(paths, fmt.Sprintf("x%d.zzz", i))
+	}
+	for i := 0; i < 3; i++ {
+		paths = append(paths, fmt.Sprintf("m%d.md", i))
+	}
+	paths = append(paths, "main.go")
+	withOther := ParseLanguages(paths)
+	others := 0
+	for _, lang := range withOther {
+		if lang.Name == "other" {
+			others++
+		}
+	}
+	if others != 1 {
+		t.Errorf("other appeared %d times: %+v", others, withOther)
+	}
+
+	// Name-only files are named, not left to their extension.
+	if got := languageOf("Makefile"); got != "Make" {
+		t.Errorf("Makefile = %q", got)
+	}
+	if got := languageOf("Dockerfile"); got != "Docker" {
+		t.Errorf("Dockerfile = %q", got)
 	}
 }

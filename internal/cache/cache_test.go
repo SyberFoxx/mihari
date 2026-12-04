@@ -18,6 +18,7 @@ func TestPutAndGetOnlyAnswerForTheSameCommit(t *testing.T) {
 		Recent:     []gitx.Commit{{Hash: "abc123", Subject: "one"}},
 		WeekCounts: []int{0, 1},
 		Daily:      map[string]int{"2026-11-29": 1},
+		Hours:      make([]int, 24),
 		Tag:        "v1.0.0",
 	}
 	c.Put("/repo", history)
@@ -39,6 +40,13 @@ func TestPutAndGetOnlyAnswerForTheSameCommit(t *testing.T) {
 	if _, ok := c.Get("/repo", ""); ok {
 		t.Error("an empty head must miss")
 	}
+
+	// A cache written before the hourly clock must be recomputed, not shown
+	// with a hole in the new tab.
+	c.Put("/old", gitx.History{Head: "abc123"})
+	if _, ok := c.Get("/old", "abc123"); ok {
+		t.Error("a cache without the hourly buckets must miss")
+	}
 }
 
 func TestSaveAndLoadRoundTrip(t *testing.T) {
@@ -46,7 +54,11 @@ func TestSaveAndLoadRoundTrip(t *testing.T) {
 	t.Setenv("XDG_CACHE_HOME", dir)
 
 	c := New()
-	c.Put("/repo", gitx.History{Head: "deadbeef", Daily: map[string]int{"2026-11-29": 3}})
+	c.Put("/repo", gitx.History{
+		Head:  "deadbeef",
+		Daily: map[string]int{"2026-11-29": 3},
+		Hours: make([]int, 24),
+	})
 	if err := c.Save(); err != nil {
 		t.Fatalf("Save: %v", err)
 	}
@@ -83,7 +95,7 @@ func TestLoadSurvivesABrokenFile(t *testing.T) {
 	if c == nil || c.Entries == nil {
 		t.Fatal("a broken cache must come back usable")
 	}
-	c.Put("/repo", gitx.History{Head: "abc"})
+	c.Put("/repo", gitx.History{Head: "abc", Hours: make([]int, 24)})
 	if _, ok := c.Get("/repo", "abc"); !ok {
 		t.Error("a broken cache must still accept writes")
 	}

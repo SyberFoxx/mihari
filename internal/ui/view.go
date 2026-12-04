@@ -543,13 +543,15 @@ func (m Model) rightPane(w, h int) string {
 		body = m.graphLines(st, avail)
 	case tabTimeline:
 		body = m.timelineLines(avail)
+	case tabPulse:
+		body = m.pulseLines(st, inner, avail)
 	}
 
 	// Tabs that draw a list rather than a paged body scroll as a whole; the
 	// ones that page themselves (diff, readme, graph, timeline) already know
 	// how to move. Windowing twice would move the content twice as fast.
 	switch m.tab {
-	case tabSummary, tabHistory, tabBranches, tabTasks:
+	case tabSummary, tabHistory, tabBranches, tabTasks, tabPulse:
 		body = windowLines(body, m.diffOffset, avail)
 	}
 
@@ -583,7 +585,7 @@ func windowLines(lines []string, offset, height int) []string {
 // when it does not, so a narrow terminal loses a line instead of a tab.
 var tabGroups = [][]tabID{
 	{tabSummary, tabChanges, tabHistory, tabBranches},
-	{tabReadme, tabTasks, tabGraph, tabTimeline},
+	{tabReadme, tabTasks, tabGraph, tabTimeline, tabPulse},
 }
 
 // tabBarRows lays the tabs out, cheapest shape first: one row with counts, one
@@ -1036,6 +1038,108 @@ func graphLine(row string) string {
 	return out
 }
 
+// pulseLines answers what the other tabs do not: when the work happens, what
+// the repository is made of, and how the last month feels.
+func (m Model) pulseLines(st gitx.State, inner, avail int) []string {
+	now := m.fetchedAt
+	if now.IsZero() {
+		now = time.Now()
+	}
+
+	if st.Remote {
+		return []string{
+			" " + stDim.Render("the clock and the pulse need a clone"),
+			"",
+			" " + stAccent.Render(st.FullName),
+			kv("language", orDash(st.Language)),
+			kv("pushed", ago(st.PushedAt, now)+" ago"),
+		}
+	}
+
+	hours := st.Hours
+	total := 0
+	for _, n := range hours {
+		total += n
+	}
+
+	var lines []string
+	if total == 0 {
+		lines = []string{"", " " + stDim.Render("no commits in the last year to chart")}
+	} else {
+		lines = append(lines, " "+stDim.Render(fmt.Sprintf(
+			"commits by hour · peak %02dh · %d in the last year", peakHour(hours), total)))
+
+		clockW := clamp(inner-8, 10, 24)
+		clockH := clamp(clockW/2, 4, 10)
+		pad := max(0, (inner-2-clockW)/2)
+		for _, row := range radial(hours, clockW, clockH) {
+			lines = append(lines, " "+strings.Repeat(" ", pad)+stAccent2.Render(row))
+		}
+
+		caption := "0h top · 6h right · 12h down · 18h left"
+		captionPad := max(0, (inner-2-visibleWidth(caption))/2)
+		lines = append(lines, " "+strings.Repeat(" ", captionPad)+stDim.Render(caption))
+	}
+
+	lines = append(lines, "", " "+stDim.Render("languages · by tracked file"))
+	switch {
+	case m.langFor != st.Path:
+		lines = append(lines, " "+stDim.Render("  counting tracked files…"))
+	case len(m.langs) == 0:
+		lines = append(lines, " "+stDim.Render("  no tracked files"))
+	default:
+		top := m.langs[0].Files
+		barW := clamp(inner-32, 6, 28)
+		for i, lang := range m.langs {
+			if i == 5 {
+				break
+			}
+			style := langStyle(i)
+			filled := int(float64(lang.Files)/float64(max(1, top))*float64(barW) + 0.5)
+			lines = append(lines, " "+style.Render(fitPlain(lang.Name, 14))+
+				stDim.Render(fitPlain(fmt.Sprintf("%d files", lang.Files), 10))+
+				style.Render(strings.Repeat("█", filled)))
+		}
+	}
+
+	pulse := lastDays(st.Daily, now, 30)
+	recent := 0
+	for _, n := range pulse {
+		recent += n
+	}
+	lines = append(lines, "", " "+stDim.Render(fmt.Sprintf("pulse · %d commits in the last 30 days", recent)))
+	lines = append(lines, " "+stAccent.Render(sparkTail(pulse, max(8, inner-6))))
+	return lines
+}
+
+// peakHour is the busiest hour of the day.
+func peakHour(hours []int) int {
+	best := 0
+	for hour, count := range hours {
+		if count > hours[best] {
+			best = hour
+		}
+	}
+	return best
+}
+
+// langStyle paints the language rows in a stable order of the palette.
+func langStyle(i int) lipgloss.Style {
+	switch i {
+	case 0:
+		return stAccent
+	case 1:
+		return stAccent2
+	case 2:
+		return stOk
+	case 3:
+		return stWarn
+	case 4:
+		return stBad
+	}
+	return stDim
+}
+
 // timelineLines merges the recent commits of every repository on one axis.
 // It is the one view no single-repo client can offer.
 func (m Model) timelineLines(avail int) []string {
@@ -1267,7 +1371,7 @@ func diffLine(line string) string {
 }
 
 func (m Model) footer() string {
-	keys := "↑↓ repo · enter pane · J/K file or commit · 1-8 tabs · ctrl+s scope · ctrl+g github · / filter · ! attention · d lazygit · S sort · t theme · q quit"
+	keys := "↑↓ repo · enter pane · J/K file or commit · 1-9 tabs · ctrl+s scope · ctrl+g github · / filter · ! attention · d lazygit · S sort · t theme · q quit"
 	if m.focus == focusDetail && !m.help {
 		keys = "↑↓ scroll the pane · ctrl+d/u a page · g/G ends · J/K file or commit · esc back to the list · q quit"
 	}
@@ -1450,8 +1554,8 @@ var helpLines = []string{
 	"    ↑ ↓ / j k         previous / next repository",
 	"    enter / l         read the pane: arrows scroll it",
 	"    esc / h           back to the list",
-	"    1 … 8             summary · changes · history · branches ·",
-	"                      readme · tasks · graph · timeline",
+	"    1 … 9             summary · changes · history · branches ·",
+	"                      readme · tasks · graph · timeline · pulse",
 	"    tab / shift+tab   cycle tabs",
 	"",
 	"  pane",

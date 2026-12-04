@@ -35,10 +35,11 @@ const (
 	tabTasks
 	tabGraph
 	tabTimeline
+	tabPulse
 	tabCount
 )
 
-var tabNames = [tabCount]string{"Summary", "Changes", "History", "Branches", "Readme", "Tasks", "Graph", "Timeline"}
+var tabNames = [tabCount]string{"Summary", "Changes", "History", "Branches", "Readme", "Tasks", "Graph", "Timeline", "Pulse"}
 
 // focus is which half of the screen owns the arrows. The list and the pane
 // are both scrollable, so exactly one of them can answer the keyboard.
@@ -86,6 +87,12 @@ type detailMsg struct {
 	idx   int
 	st    gitx.State
 	tasks tasks.List
+}
+
+type langsMsg struct {
+	idx   int
+	path  string
+	langs []gitx.Language
 }
 
 type graphMsg struct {
@@ -183,6 +190,8 @@ type Model struct {
 	branchSel    int
 	branchBody   string
 	branchFor    string
+	langs        []gitx.Language
+	langFor      string
 	commitSel    int
 	commitFor    string
 	commitBody   string
@@ -528,10 +537,14 @@ func (m Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		}
 		m.fileSel, m.diffOffset, m.diffGoal, m.diffBody, m.diffFor = 0, 0, 0, "", ""
 		m.readmeText, m.readmeFor, m.readmeOffset, m.readmeGoal = "", "", 0, 0
+		m.langs, m.langFor = nil, ""
 		if len(m.states) == 0 {
 			return m, tea.SetWindowTitle(m.windowTitle())
 		}
 		title := tea.SetWindowTitle(m.windowTitle())
+		if m.tab == tabPulse {
+			return m, tea.Batch(m.loadDetails(m.sel), m.loadDiff(m.sel), m.startWatch(), m.loadCommit(m.sel), m.loadLanguages(m.sel), title)
+		}
 		if m.tab == tabReadme {
 			return m, tea.Batch(m.loadDetails(m.sel), m.loadReadme(m.sel), m.startWatch(), m.loadCommit(m.sel), title)
 		}
@@ -547,6 +560,12 @@ func (m Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 				m.commitSel = 0
 				return m, m.loadCommit(m.sel)
 			}
+		}
+		return m, nil
+
+	case langsMsg:
+		if msg.idx == m.sel && msg.idx < len(m.states) && m.states[msg.idx].Path == msg.path {
+			m.langs, m.langFor = msg.langs, msg.path
 		}
 		return m, nil
 
@@ -708,7 +727,7 @@ func (m Model) handleKey(key tea.KeyMsg) (tea.Model, tea.Cmd) {
 		m.focus = focusDetail
 		return m, nil
 
-	case "1", "2", "3", "4", "5", "6", "7", "8":
+	case "1", "2", "3", "4", "5", "6", "7", "8", "9":
 		return m.setTab(tabID(key.String()[0] - '1'))
 
 	case "tab":
@@ -1067,7 +1086,11 @@ func (m Model) selectRepo(idx int) (tea.Model, tea.Cmd) {
 	m.branchSel = 0
 	m.branchBody = ""
 	m.branchFor = ""
-	return m, tea.Batch(m.loadDetails(idx), m.loadDiff(idx), m.loadReadme(idx), m.loadRemote(idx))
+	cmds := []tea.Cmd{m.loadDetails(idx), m.loadDiff(idx), m.loadReadme(idx), m.loadRemote(idx)}
+	if m.tab == tabPulse {
+		cmds = append(cmds, m.loadLanguages(idx))
+	}
+	return m, tea.Batch(cmds...)
 }
 
 func (m Model) setTab(tab tabID) (tea.Model, tea.Cmd) {
@@ -1092,6 +1115,8 @@ func (m Model) setTab(tab tabID) (tea.Model, tea.Cmd) {
 		return m, m.loadReadme(m.sel)
 	case tabGraph:
 		return m, m.loadGraph(m.sel)
+	case tabPulse:
+		return m, m.loadLanguages(m.sel)
 	case tabHistory:
 		if len(m.states) > 0 && m.states[m.sel].Remote {
 			return m, m.loadRemote(m.sel)
@@ -1180,6 +1205,21 @@ func (m Model) loadGraph(idx int) tea.Cmd {
 	repoPath := st.Path
 	return func() tea.Msg {
 		return graphMsg{idx: idx, path: repoPath, body: gitx.Graph(repoPath, 200)}
+	}
+}
+
+// loadLanguages counts the tracked files of the selected repository. One
+// read-only git call, only when the tab that needs it is open.
+func (m Model) loadLanguages(idx int) tea.Cmd {
+	if idx < 0 || idx >= len(m.states) || m.states[idx].Remote {
+		return nil
+	}
+	path := m.states[idx].Path
+	if m.langFor == path {
+		return nil
+	}
+	return func() tea.Msg {
+		return langsMsg{idx: idx, path: path, langs: gitx.Languages(path, 10*time.Second)}
 	}
 }
 

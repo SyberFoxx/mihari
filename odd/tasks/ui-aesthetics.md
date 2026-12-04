@@ -40,7 +40,7 @@ the last month.
 - A4 — S4 — boot reveal and ASCII empty state — done
 - A5 — S5 — terminal title and notifications — done
 - A6 — S6 — optional motion — done
-- A7 — S7 — commit clock, languages and pulse — pending
+- A7 — S7 — commit clock, languages and pulse — done
 
 ## Log
 
@@ -56,6 +56,13 @@ the last month.
   writes the config once, `esc` restores the palette that was active when it
   opened, and the reload hook is installed by main so a theme file saved while
   the panel runs appears without restarting.
+- L9: A7 adds a Pulse tab. The hourly clock reuses the activity log the scan
+  already runs (one extra bucket, no extra git call) and draws 24 braille rays
+  inside a dotted face; languages come from one `git ls-files` for the selected
+  repository, counted by tracked file and folded to five plus "other"; the
+  pulse is the last 30 days of the daily map as a sparkline. The history cache
+  now ignores entries without the hourly buckets so the new tab never opens on
+  a hole. With nine tabs the bar still fits at 118 columns.
 - L8: A6 adds `motion` to the config (off by default). With it on, a 110ms
   clock drifts the header wordmark along a triangle wave, tints the spinner
   between the two accents and eases the scroll towards a target instead of

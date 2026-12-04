@@ -2,6 +2,7 @@ package ui
 
 import (
 	"fmt"
+	"math"
 	"strings"
 	"time"
 
@@ -183,6 +184,11 @@ func brailleChart(values []int, width, height int) []string {
 		}
 	}
 
+	return brailleRows(grid, width, height)
+}
+
+// brailleRows turns a pixel grid into cells of eight dots.
+func brailleRows(grid [][]bool, width, height int) []string {
 	out := make([]string, height)
 	for row := 0; row < height; row++ {
 		var b strings.Builder
@@ -202,6 +208,70 @@ func brailleChart(values []int, width, height int) []string {
 			b.WriteRune(0x2800 + bits)
 		}
 		out[row] = b.String()
+	}
+	return out
+}
+
+// radial draws a 24-hour clock: one ray per hour, its length proportional to
+// the commits at that hour. Midnight sits at the top and time runs clockwise,
+// so the shape reads like a day.
+func radial(hours []int, width, height int) []string {
+	if len(hours) != 24 || width < 8 || height < 4 {
+		return nil
+	}
+
+	pxW, pxH := width*2, height*4
+	grid := make([][]bool, pxH)
+	for y := range grid {
+		grid[y] = make([]bool, pxW)
+	}
+
+	peak := maxOf(hours)
+	if peak == 0 {
+		return brailleRows(grid, width, height)
+	}
+
+	cx := float64(pxW-1) / 2
+	cy := float64(pxH-1) / 2
+	maxR := math.Min(cx, cy) - 1
+
+	// A dotted rim gives the rays a clock face to sit on.
+	for step := 0; step < 360; step += 4 {
+		a := float64(step)/360*2*math.Pi - math.Pi/2
+		x := int(math.Round(cx + maxR*math.Cos(a)))
+		y := int(math.Round(cy + maxR*math.Sin(a)))
+		if x >= 0 && x < pxW && y >= 0 && y < pxH {
+			grid[y][x] = true
+		}
+	}
+
+	for hour, count := range hours {
+		if count <= 0 {
+			continue
+		}
+		angle := float64(hour)/24*2*math.Pi - math.Pi/2
+		r := float64(count) / float64(peak) * maxR
+		steps := int(r*3) + 2
+		for step := 0; step <= steps; step++ {
+			rr := r * float64(step) / float64(steps)
+			x := int(math.Round(cx + rr*math.Cos(angle)))
+			y := int(math.Round(cy + rr*math.Sin(angle)))
+			if x >= 0 && x < pxW && y >= 0 && y < pxH {
+				grid[y][x] = true
+			}
+		}
+	}
+	grid[int(cy)][int(cx)] = true
+	return brailleRows(grid, width, height)
+}
+
+// lastDays turns the daily map into a dense series ending today, oldest
+// first, so a sparkline has one bucket per day.
+func lastDays(daily map[string]int, now time.Time, days int) []int {
+	out := make([]int, days)
+	for i := 0; i < days; i++ {
+		key := now.AddDate(0, 0, -(days - 1 - i)).Format("2006-01-02")
+		out[i] = daily[key]
 	}
 	return out
 }

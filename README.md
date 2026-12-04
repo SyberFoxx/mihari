@@ -37,7 +37,7 @@ It opens with a short reveal while the scan counts its roots — any key skips
 it — and an empty machine gets a radar and the path of the config instead of a
 bare sentence.
 
-## Eight tabs
+## Nine tabs
 
 | Tab | What it shows |
 |---|---|
@@ -49,6 +49,7 @@ bare sentence.
 | **Readme** | the repository README rendered as markdown, inside the panel |
 | **Tasks** | the work a repository declares in `odd/tasks/*.md`, with the pending count in the tab bar |
 | **Timeline** | every repository's recent commits on one axis — the view no single-repo client can offer. `/` searches commit messages across every repository |
+| **Pulse** | when you commit, as a 24-hour braille clock with the busiest hour marked; what the repository is made of, by tracked file; and the last 30 days as a sparkline |
 
 ## Keys
 
@@ -57,7 +58,7 @@ bare sentence.
 | `↑ ↓ j k` | previous / next repository |
 | `enter` / `l` | move into the pane: the arrows scroll what you are reading |
 | `esc` / `h` | back to the list |
-| `1`–`8` | Summary · Changes · History · Branches · Readme · Tasks · Graph · Timeline |
+| `1`–`9` | Summary · Changes · History · Branches · Readme · Tasks · Graph · Timeline · Pulse |
 | `tab` / `shift+tab` | cycle tabs |
 | `[` / `]` | jump between the two tab groups |
 | `J` `K` | previous / next file, commit in History, or branch in Branches |
@@ -150,9 +151,9 @@ leaves the column empty.
 
 ## The tab bar
 
-Eight tabs, grouped in two: what this repository is doing (`Summary`,
+Nine tabs, grouped in two: what this repository is doing (`Summary`,
 `Changes`, `History`, `Branches`) and what surrounds it (`Readme`, `Tasks`,
-`Graph`, `Timeline`). The bar lays itself out to fit the pane — one row if it can, two
+`Graph`, `Timeline`, `Pulse`). The bar lays itself out to fit the pane — one row if it can, two
 if it must, dropping counters and then numbers before it ever clips a tab.
 
 ## Configuration

@@ -62,6 +62,11 @@ func (c *File) Get(repoPath, head string) (gitx.History, bool) {
 	if !ok || entry.Head != head {
 		return gitx.History{}, false
 	}
+	// Caches written before the hourly clock have no Hours. Reading one would
+	// leave a hole in the new tab until the next commit, so pay once instead.
+	if len(entry.Hours) != 24 {
+		return gitx.History{}, false
+	}
 	return entry, true
 }
 

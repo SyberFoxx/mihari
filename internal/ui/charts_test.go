@@ -138,3 +138,59 @@ func TestIconsDoNotBreakTheLayout(t *testing.T) {
 		}
 	}
 }
+
+func TestRadialKeepsItsBoxAndDrawsThePeak(t *testing.T) {
+	hours := make([]int, 24)
+	hours[6] = 10
+
+	out := radial(hours, 20, 10)
+	if len(out) != 10 {
+		t.Fatalf("rows = %d, want 10", len(out))
+	}
+	for i, row := range out {
+		if got := lipgloss.Width(row); got != 20 {
+			t.Errorf("row %d width = %d, want 20", i, got)
+		}
+	}
+	if strings.TrimSpace(strings.Join(out, "")) == "" {
+		t.Error("a hour with commits should draw a ray")
+	}
+
+	// Nothing to draw stays empty rather than inventing a shape.
+	for _, row := range radial(make([]int, 24), 20, 10) {
+		if strings.TrimSpace(row) != "" {
+			t.Errorf("an empty day should be blank, got %q", row)
+		}
+	}
+
+	if radial([]int{1, 2}, 20, 10) != nil {
+		t.Error("a series that is not 24 hours should be rejected")
+	}
+}
+
+func TestLastDaysEndsToday(t *testing.T) {
+	now := time.Date(2026, 11, 29, 12, 0, 0, 0, time.Local)
+	daily := map[string]int{
+		"2026-11-29": 2,
+		"2026-11-01": 7, // 28 days back
+		"2026-10-30": 9, // outside the window
+	}
+
+	got := lastDays(daily, now, 30)
+	if len(got) != 30 {
+		t.Fatalf("series = %d, want 30", len(got))
+	}
+	if got[29] != 2 {
+		t.Errorf("today = %d, want 2", got[29])
+	}
+	if got[1] != 7 {
+		t.Errorf("28 days ago = %d, want 7", got[1])
+	}
+	sum := 0
+	for _, n := range got {
+		sum += n
+	}
+	if sum != 9 {
+		t.Errorf("sum = %d, want 9 (the bucket outside the window is ignored)", sum)
+	}
+}
