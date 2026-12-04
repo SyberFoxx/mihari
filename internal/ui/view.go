@@ -27,14 +27,15 @@ var (
 	colSelFg   lipgloss.Color
 	colShadow  lipgloss.Color
 
-	stTitle  lipgloss.Style
-	stAccent lipgloss.Style
-	stDim    lipgloss.Style
-	stText   lipgloss.Style
-	stOk     lipgloss.Style
-	stWarn   lipgloss.Style
-	stBad    lipgloss.Style
-	stSel    lipgloss.Style
+	stTitle   lipgloss.Style
+	stAccent  lipgloss.Style
+	stAccent2 lipgloss.Style
+	stDim     lipgloss.Style
+	stText    lipgloss.Style
+	stOk      lipgloss.Style
+	stWarn    lipgloss.Style
+	stBad     lipgloss.Style
+	stSel     lipgloss.Style
 
 	gradFrom string
 	gradTo   string
@@ -61,6 +62,7 @@ func setTheme(t theme.Theme) {
 
 	stTitle = lipgloss.NewStyle().Bold(true).Foreground(colAccent)
 	stAccent = lipgloss.NewStyle().Foreground(colAccent)
+	stAccent2 = lipgloss.NewStyle().Foreground(colAccent2)
 	stDim = lipgloss.NewStyle().Foreground(colDim)
 	stText = lipgloss.NewStyle().Foreground(colText)
 	stOk = lipgloss.NewStyle().Foreground(colOk)
@@ -163,6 +165,13 @@ func (m Model) View() string {
 		return fmt.Sprintf("repos · terminal too small (%d×%d)\nneed at least 56×14", m.w, m.h)
 	}
 
+	if m.booting() {
+		return strings.Join(centerBlock(m.bootLines(), m.w, m.h), "\n")
+	}
+	if len(m.states) == 0 && !m.loading {
+		return strings.Join(centerBlock(m.emptyLines(), m.w, m.h), "\n")
+	}
+
 	leftW := m.listPaneWidth()
 	bodyH := max(6, m.h-2)
 
@@ -200,6 +209,124 @@ func (m Model) View() string {
 	}
 
 	return m.header() + "\n" + strings.Join(bodyLines, "\n") + "\n" + m.footer()
+}
+
+// bootLines draws the reveal: the wordmark appears letter by letter while the
+// scan counts the roots. It is short on purpose, and any key skips it.
+func (m Model) bootLines() []string {
+	elapsed := time.Since(m.bootStart)
+	word := "mihari"
+	revealed := clamp(int(elapsed/(80*time.Millisecond)), 0, len(word))
+
+	lines := []string{
+		"",
+		gradient(word[:revealed], gradFrom, gradTo) + stDim.Render(word[revealed:]),
+		stDim.Render("the one who keeps watch"),
+		"",
+		m.bootBar(elapsed),
+		"",
+	}
+
+	roots := m.roots
+	if len(roots) == 0 {
+		roots = []string{"the home directory"}
+	}
+	for i, root := range roots {
+		if i == 4 {
+			lines = append(lines, stDim.Render(fmt.Sprintf("… and %d more", len(roots)-4)))
+			break
+		}
+		lines = append(lines, stDim.Render("· ")+stText.Render(root))
+	}
+
+	lines = append(lines, "", stDim.Render("any key skips"))
+	return lines
+}
+
+// bootBar is the indeterminate progress of the scan: a comet that crosses the
+// line again and again instead of pretending to know a percentage.
+func (m Model) bootBar(elapsed time.Duration) string {
+	const cells = 28
+
+	pos := int(elapsed/(85*time.Millisecond)) % (cells + 10)
+	var b strings.Builder
+	for i := 0; i < cells; i++ {
+		switch {
+		case i <= pos && i > pos-7:
+			b.WriteString(stAccent.Render("━"))
+		case i <= pos:
+			b.WriteString(stAccent2.Render("─"))
+		default:
+			b.WriteString(stDim.Render("─"))
+		}
+	}
+
+	status := fmt.Sprintf("scanning %d roots", len(m.roots))
+	if !m.loading {
+		status = fmt.Sprintf("%d repositories", len(m.states))
+	}
+	return b.String() + "  " + stText.Render(status)
+}
+
+// emptyLines is the scene shown when the scan found nothing: a radar that
+// watches anyway, plus the one place to fix it.
+func (m Model) emptyLines() []string {
+	art := []string{
+		"            ·",
+		"        ·       ·",
+		"    ·     ╭─────╮     ·",
+		"       ·  │  ·  │  ·",
+		"  ·       │ ╱◉  │       ·",
+		"       ·  │ ·   │  ·",
+		"    ·     ╰─────╯     ·",
+		"        ·       ·",
+		"            ·",
+	}
+
+	lines := make([]string, 0, len(art)+8)
+	for _, line := range art {
+		if i := strings.Index(line, "◉"); i >= 0 {
+			lines = append(lines, stDim.Render(line[:i])+stAccent.Render("◉")+stDim.Render(line[i+len("◉"):]))
+			continue
+		}
+		lines = append(lines, stDim.Render(line))
+	}
+
+	lines = append(lines,
+		"",
+		stAccent.Bold(true).Render("no repositories found"),
+		stText.Render("add the directory that holds them to \"roots\""),
+		stDim.Render("config: "+m.cfgPath),
+		"",
+		stDim.Render("r rescans · ? shows the keys"),
+	)
+	for _, warning := range m.warnings {
+		lines = append(lines, stWarn.Render("warning: "+warning))
+	}
+	return lines
+}
+
+// centerBlock puts a block in the middle of the screen, padding every line to
+// the exact width so the frame stays a rectangle.
+func centerBlock(lines []string, w, h int) []string {
+	top := max(0, (h-len(lines))/2)
+	blank := strings.Repeat(" ", w)
+
+	out := make([]string, 0, h)
+	for i := 0; i < top; i++ {
+		out = append(out, blank)
+	}
+	for _, line := range lines {
+		left := max(0, (w-visibleWidth(line))/2)
+		out = append(out, clipStyled(strings.Repeat(" ", left)+line, w))
+	}
+	for len(out) < h {
+		out = append(out, blank)
+	}
+	if len(out) > h {
+		out = out[:h]
+	}
+	return out
 }
 
 func (m Model) header() string {

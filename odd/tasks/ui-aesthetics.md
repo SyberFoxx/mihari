@@ -37,7 +37,7 @@ the last month.
 - A1 — S1 — per-repository accent colour — inline — done
 - A2 — S2 — palette picker with live preview and theme reload — inline — done
 - A3 — S3 — borders and shadows as part of the theme — done
-- A4 — S4 — boot reveal and ASCII empty state — pending
+- A4 — S4 — boot reveal and ASCII empty state — done
 - A5 — S5 — terminal title and notifications — pending
 - A6 — S6 — optional motion — pending
 - A7 — S7 — commit clock, languages and pulse — pending
@@ -56,6 +56,13 @@ the last month.
   writes the config once, `esc` restores the palette that was active when it
   opened, and the reload hook is installed by main so a theme file saved while
   the panel runs appears without restarting.
+- L6: A4 adds an 850ms reveal (the wordmark draws itself letter by letter, an
+  indeterminate bar crosses the line while the roots are counted) that any key
+  or click skips, and a full-screen radar for an empty machine with the config
+  path and the rescan key. Both are centered with `centerBlock`, checked for
+  exact width and height in boot_test.go. CJK must stay out of these scenes:
+  `clipStyled` counts runes, not terminal cells, so a wide glyph would break the
+  frame by its extra column.
 - L5: A3 gives each built-in palette a frame (tokyonight and gruvbox heavy,
   sakura double, tinta ascii, the rest rounded) and adds `style.border: auto`
   so the palette decides unless the config says otherwise. Overlays and toasts

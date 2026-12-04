@@ -33,6 +33,10 @@ the state of everything, right now, and where should I put today.**
 
 It reports. The surgery stays in `lazygit`, `gita` or plain `git`.
 
+It opens with a short reveal while the scan counts its roots — any key skips
+it — and an empty machine gets a radar and the path of the config instead of a
+bare sentence.
+
 ## Eight tabs
 
 | Tab | What it shows |

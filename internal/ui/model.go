@@ -180,6 +180,8 @@ type Model struct {
 
 	w, h      int
 	loading   bool
+	bootStart time.Time
+	bootSkip  bool
 	help      bool
 	fetchedAt time.Time
 
@@ -207,22 +209,39 @@ type Model struct {
 // New builds the model from the configured roots.
 func New(roots, ignore []string, cfgPath string, github bool, onTheme func(string), onGithub func(bool)) Model {
 	return Model{
-		roots:    roots,
-		ignore:   ignore,
-		cfgPath:  cfgPath,
-		github:   github,
-		tab:      tabSummary,
-		sortMode: sortActivity,
-		loading:  true,
-		auto:     true,
-		spinner:  spinner.New(spinner.WithSpinner(spinner.Dot)),
-		onTheme:  onTheme,
-		onGithub: onGithub,
+		roots:     roots,
+		ignore:    ignore,
+		cfgPath:   cfgPath,
+		github:    github,
+		tab:       tabSummary,
+		sortMode:  sortActivity,
+		loading:   true,
+		auto:      true,
+		spinner:   spinner.New(spinner.WithSpinner(spinner.Dot)),
+		onTheme:   onTheme,
+		onGithub:  onGithub,
+		bootStart: time.Now(),
 	}
 }
 
 // Init starts the first scan.
 func (m Model) Init() tea.Cmd { return tea.Batch(m.fetch(), m.spinner.Tick) }
+
+// bootWindow is the shortest the reveal may last, even when the scan is done.
+const bootWindow = 850 * time.Millisecond
+
+// booting reports whether the reveal owns the screen. It stays up while the
+// scan runs and for a short minimum so a fast machine still sees it; any key
+// skips it.
+func (m Model) booting() bool {
+	if m.bootSkip || m.bootStart.IsZero() {
+		return false
+	}
+	if time.Since(m.bootStart) < bootWindow {
+		return true
+	}
+	return m.loading && len(m.states) == 0
+}
 
 func (m Model) fetch() tea.Cmd {
 	opts := scan.Options{
@@ -505,6 +524,14 @@ func (m Model) handleKey(key tea.KeyMsg) (tea.Model, tea.Cmd) {
 		return m.handlePaletteKey(key)
 	case modeThemes:
 		return m.handleThemeKey(key)
+	}
+
+	if m.booting() {
+		if key.String() == "q" || key.String() == "ctrl+c" {
+			return m, tea.Quit
+		}
+		m.bootSkip = true
+		return m, nil
 	}
 
 	switch key.String() {
@@ -834,6 +861,14 @@ func (m Model) handleThemeKey(key tea.KeyMsg) (tea.Model, tea.Cmd) {
 }
 
 func (m Model) handleMouse(msg tea.MouseMsg) (tea.Model, tea.Cmd) {
+	if m.booting() {
+		if msg.Button == tea.MouseButtonLeft || msg.Button == tea.MouseButtonWheelUp ||
+			msg.Button == tea.MouseButtonWheelDown {
+			m.bootSkip = true
+		}
+		return m, nil
+	}
+
 	inPane := msg.X >= m.listPaneWidth()
 	switch msg.Button {
 	case tea.MouseButtonWheelUp:
