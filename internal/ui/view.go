@@ -2,6 +2,7 @@ package ui
 
 import (
 	"fmt"
+	"math"
 	"sort"
 	"strconv"
 	"strings"
@@ -220,7 +221,7 @@ func (m Model) bootLines() []string {
 
 	lines := []string{
 		"",
-		gradient(word[:revealed], gradFrom, gradTo) + stDim.Render(word[revealed:]),
+		gradientPhase(word[:revealed], gradFrom, gradTo, m.phase()) + stDim.Render(word[revealed:]),
 		stDim.Render("the one who keeps watch"),
 		"",
 		m.bootBar(elapsed),
@@ -344,13 +345,13 @@ func (m Model) header() string {
 		}
 	}
 
-	left := gradient("mihari", gradFrom, gradTo) + "  " + stDim.Render(fmt.Sprintf(
+	left := m.wordmark() + "  " + stDim.Render(fmt.Sprintf(
 		"%d repos · %d changed files · %d unpushed · %d idle >7d",
 		len(m.states), changed, ahead, idle))
 
 	right := ""
 	if m.loading {
-		right = stAccent.Render(m.spinner.View() + " scanning…")
+		right = m.scanBadge()
 	} else if !m.fetchedAt.IsZero() {
 		right = stDim.Render("scanned " + m.fetchedAt.Format("15:04:05"))
 	}
@@ -1476,6 +1477,41 @@ func (m Model) helpPane(w, h int) string {
 
 // gradient paints text with a two-colour horizontal gradient.
 func gradient(text, from, to string) string {
+	return gradientPhase(text, from, to, 0)
+}
+
+// phase is how far the header gradient has drifted. Zero when motion is off,
+// so every still frame is byte-identical to the static one.
+func (m Model) phase() float64 {
+	if !m.motion {
+		return 0
+	}
+	return float64(m.frame) * 0.02
+}
+
+// wordmark is the title, drifting slowly when motion is on.
+func (m Model) wordmark() string {
+	return gradientPhase("mihari", gradFrom, gradTo, m.phase())
+}
+
+// scanBadge tints the spinner with the palette while it scans.
+func (m Model) scanBadge() string {
+	glyph := m.spinner.View()
+	if !m.motion {
+		return stAccent.Render(glyph + " scanning…")
+	}
+
+	t := math.Mod(m.phase()*0.7, 2)
+	if t > 1 {
+		t = 2 - t
+	}
+	style := lipgloss.NewStyle().Foreground(lipgloss.Color(mixHex(gradFrom, gradTo, t)))
+	return style.Render(glyph) + stAccent.Render(" scanning…")
+}
+
+// gradientPhase paints text from one colour to the other. A non-zero phase
+// walks the blend around a triangle wave, so the drift wraps without a jump.
+func gradientPhase(text, from, to string, phase float64) string {
 	fr, fg, fb := hexRGB(from)
 	tr, tg, tb := hexRGB(to)
 
@@ -1486,11 +1522,25 @@ func gradient(text, from, to string) string {
 		if len(runes) > 1 {
 			t = float64(i) / float64(len(runes)-1)
 		}
+		if phase != 0 {
+			t = math.Mod(t+phase, 2)
+			if t > 1 {
+				t = 2 - t
+			}
+		}
 		colour := lipgloss.Color(fmt.Sprintf("#%02x%02x%02x",
 			mixChannel(fr, tr, t), mixChannel(fg, tg, t), mixChannel(fb, tb, t)))
 		b.WriteString(lipgloss.NewStyle().Bold(true).Foreground(colour).Render(string(r)))
 	}
 	return b.String()
+}
+
+// mixHex blends two colours; the reverse of blending each channel.
+func mixHex(a, b string, t float64) string {
+	ar, ag, ab := hexRGB(a)
+	br, bg, bb := hexRGB(b)
+	return fmt.Sprintf("#%02x%02x%02x",
+		mixChannel(ar, br, t), mixChannel(ag, bg, t), mixChannel(ab, bb, t))
 }
 
 // darkenHex mixes a colour towards black, used for the shadow under overlays.

@@ -18,6 +18,7 @@ type Config struct {
 	Theme  string        `json:"theme"`
 	Icons  string        `json:"icons"`
 	GitHub bool          `json:"github"`
+	Motion bool          `json:"motion"`
 	Themes []theme.Theme `json:"themes,omitempty"`
 	Style  Style         `json:"style"`
 }

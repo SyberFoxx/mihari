@@ -131,6 +131,7 @@ func main() {
 
 	ui.SetTheme(cfg.Theme)
 	ui.SetThemeSource(func() { loadThemes(false) })
+	ui.SetMotion(cfg.Motion)
 	ui.SetIcons(iconsEnabled(cfg.Icons))
 	ui.SetBorder(cfg.Style.Border)
 	ui.SetGlyphs(cfg.Style.Glyphs)

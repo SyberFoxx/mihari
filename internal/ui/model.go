@@ -132,6 +132,8 @@ type toastExpiredMsg struct{}
 
 type refreshTickMsg struct{}
 
+type motionTickMsg struct{}
+
 type watcherMsg struct{ watcher *watch.Watcher }
 
 type changeMsg struct{ repo string }
@@ -152,6 +154,7 @@ type Model struct {
 	fileSel int
 
 	diffOffset int
+	diffGoal   int
 	diffBody   string
 	diffFor    string
 	diffSide   int // 0 auto, 1 on, 2 off
@@ -159,6 +162,10 @@ type Model struct {
 	readmeText   string
 	readmeFor    string
 	readmeOffset int
+	readmeGoal   int
+
+	motion bool
+	frame  int
 
 	attention bool
 	scope     int
@@ -223,13 +230,30 @@ func New(roots, ignore []string, cfgPath string, github bool, onTheme func(strin
 		onTheme:   onTheme,
 		onGithub:  onGithub,
 		bootStart: time.Now(),
+		motion:    motionOn,
 	}
 }
 
 // Init starts the first scan and names the window before the first frame.
 func (m Model) Init() tea.Cmd {
-	return tea.Batch(m.fetch(), m.spinner.Tick, tea.SetWindowTitle("mihari · scanning"))
+	return tea.Batch(m.fetch(), m.spinner.Tick, tea.SetWindowTitle("mihari · scanning"), m.motionTick())
 }
+
+// motionTick is the clock that keeps the reveal and the drift alive. It is
+// only started when the config asks for motion: with it off, the panel
+// repaints on events and never on a timer.
+func (m Model) motionTick() tea.Cmd {
+	if !m.motion {
+		return nil
+	}
+	return tea.Tick(110*time.Millisecond, func(time.Time) tea.Msg { return motionTickMsg{} })
+}
+
+// SetMotion turns the optional animation on or off.
+var motionOn bool
+
+// SetMotion is installed by main from the config.
+func SetMotion(on bool) { motionOn = on }
 
 // bootWindow is the shortest the reveal may last, even when the scan is done.
 const bootWindow = 850 * time.Millisecond
@@ -453,9 +477,19 @@ func (m Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		return m, nil
 
 	case spinner.TickMsg:
+		// The spinner is also the clock of the boot screen. Once the scan and
+		// the reveal are over it stops, so an idle panel stays still.
+		if !m.loading && !m.booting() {
+			return m, nil
+		}
 		var cmd tea.Cmd
 		m.spinner, cmd = m.spinner.Update(msg)
 		return m, cmd
+
+	case motionTickMsg:
+		m.frame++
+		m.stepScroll()
+		return m, m.motionTick()
 
 	case toastExpiredMsg:
 		m.toast = ""
@@ -492,8 +526,8 @@ func (m Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		if visible := m.visible(); len(visible) > 0 && !m.matches(m.sel) {
 			m.sel = visible[0]
 		}
-		m.fileSel, m.diffOffset, m.diffBody, m.diffFor = 0, 0, "", ""
-		m.readmeText, m.readmeFor, m.readmeOffset = "", "", 0
+		m.fileSel, m.diffOffset, m.diffGoal, m.diffBody, m.diffFor = 0, 0, 0, "", ""
+		m.readmeText, m.readmeFor, m.readmeOffset, m.readmeGoal = "", "", 0, 0
 		if len(m.states) == 0 {
 			return m, tea.SetWindowTitle(m.windowTitle())
 		}
@@ -563,7 +597,7 @@ func (m Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		if msg.idx == m.sel {
 			m.readmeFor = m.states[msg.idx].Path
 			m.readmeText = msg.text
-			m.readmeOffset = 0
+			m.readmeOffset, m.readmeGoal = 0, 0
 		}
 		return m, nil
 
@@ -692,34 +726,34 @@ func (m Model) handleKey(key tea.KeyMsg) (tea.Model, tea.Cmd) {
 	case "J":
 		if m.tab == tabChanges && len(m.states) > 0 && m.fileSel < len(m.states[m.sel].Files)-1 {
 			m.fileSel++
-			m.diffOffset = 0
+			m.diffOffset, m.diffGoal = 0, 0
 			return m, m.loadDiff(m.sel)
 		}
 		if m.tab == tabBranches && len(m.states) > 0 && m.branchSel < len(m.states[m.sel].Branches)-1 {
 			m.branchSel++
-			m.diffOffset = 0
+			m.diffOffset, m.diffGoal = 0, 0
 			return m, m.loadBranchDiff(m.sel)
 		}
 		if m.tab == tabHistory && len(m.states) > 0 && m.commitSel < len(m.states[m.sel].Recent)-1 {
 			m.commitSel++
-			m.diffOffset = 0
+			m.diffOffset, m.diffGoal = 0, 0
 			return m, m.loadCommit(m.sel)
 		}
 
 	case "K":
 		if m.tab == tabChanges && len(m.states) > 0 && m.fileSel > 0 {
 			m.fileSel--
-			m.diffOffset = 0
+			m.diffOffset, m.diffGoal = 0, 0
 			return m, m.loadDiff(m.sel)
 		}
 		if m.tab == tabBranches && m.branchSel > 0 {
 			m.branchSel--
-			m.diffOffset = 0
+			m.diffOffset, m.diffGoal = 0, 0
 			return m, m.loadBranchDiff(m.sel)
 		}
 		if m.tab == tabHistory && m.commitSel > 0 {
 			m.commitSel--
-			m.diffOffset = 0
+			m.diffOffset, m.diffGoal = 0, 0
 			return m, m.loadCommit(m.sel)
 		}
 
@@ -1015,10 +1049,10 @@ func (m Model) selectRepo(idx int) (tea.Model, tea.Cmd) {
 	}
 	m.sel = idx
 	m.fileSel = 0
-	m.diffOffset = 0
+	m.diffOffset, m.diffGoal = 0, 0
 	m.diffBody = ""
 	m.diffFor = ""
-	m.readmeOffset = 0
+	m.readmeOffset, m.readmeGoal = 0, 0
 	m.commitSel = 0
 	m.commitBody = ""
 	m.commitFor = ""
@@ -1038,8 +1072,8 @@ func (m Model) selectRepo(idx int) (tea.Model, tea.Cmd) {
 
 func (m Model) setTab(tab tabID) (tea.Model, tea.Cmd) {
 	m.tab = tab
-	m.diffOffset = 0
-	m.readmeOffset = 0
+	m.diffOffset, m.diffGoal = 0, 0
+	m.readmeOffset, m.readmeGoal = 0, 0
 	switch tab {
 	case tabChanges:
 		return m, m.loadDiff(m.sel)
@@ -1233,20 +1267,53 @@ func groupJump(current tabID, delta int) tabID {
 
 func (m *Model) scroll(delta int) {
 	if m.tab == tabReadme {
+		if m.motion {
+			m.readmeGoal = max(0, m.readmeGoal+delta)
+			return
+		}
 		m.readmeOffset = max(0, m.readmeOffset+delta)
+		return
+	}
+	if m.motion {
+		m.diffGoal = max(0, m.diffGoal+delta)
 		return
 	}
 	m.diffOffset = max(0, m.diffOffset+delta)
 }
 
+// stepScroll walks the offsets to their targets. A third of the remaining
+// distance per frame is fast enough to feel immediate and slow enough to see.
+func (m *Model) stepScroll() {
+	m.diffOffset = easeScroll(m.diffOffset, m.diffGoal)
+	m.readmeOffset = easeScroll(m.readmeOffset, m.readmeGoal)
+}
+
+func easeScroll(current, goal int) int {
+	if current == goal {
+		return current
+	}
+	delta := goal - current
+	step := delta / 3
+	if step == 0 {
+		if delta > 0 {
+			step = 1
+		} else {
+			step = -1
+		}
+	}
+	return current + step
+}
+
 func (m *Model) scrollReset() {
-	m.diffOffset = 0
-	m.readmeOffset = 0
+	m.diffOffset, m.diffGoal = 0, 0
+	m.readmeOffset, m.readmeGoal = 0, 0
 }
 
 func (m *Model) scrollEnd() {
-	m.diffOffset = 1 << 20
-	m.readmeOffset = 1 << 20
+	// The renderers clamp a huge offset to the end; easing towards it would
+	// take an absurd number of frames, so this one snaps.
+	m.diffOffset, m.diffGoal = 1<<20, 1<<20
+	m.readmeOffset, m.readmeGoal = 1<<20, 1<<20
 }
 
 func (m Model) diffSideLabel() string {

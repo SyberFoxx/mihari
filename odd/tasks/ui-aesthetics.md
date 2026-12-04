@@ -39,7 +39,7 @@ the last month.
 - A3 — S3 — borders and shadows as part of the theme — done
 - A4 — S4 — boot reveal and ASCII empty state — done
 - A5 — S5 — terminal title and notifications — done
-- A6 — S6 — optional motion — pending
+- A6 — S6 — optional motion — done
 - A7 — S7 — commit clock, languages and pulse — pending
 
 ## Log
@@ -56,6 +56,13 @@ the last month.
   writes the config once, `esc` restores the palette that was active when it
   opened, and the reload hook is installed by main so a theme file saved while
   the panel runs appears without restarting.
+- L8: A6 adds `motion` to the config (off by default). With it on, a 110ms
+  clock drifts the header wordmark along a triangle wave, tints the spinner
+  between the two accents and eases the scroll towards a target instead of
+  jumping; every offset reset clears its goal too. With it off no timer runs:
+  the spinner also stops once the scan and the reveal are over, so the panel
+  only repaints on events. The static gradient is phase zero, so the golden
+  frame cannot move.
 - L7: A5 sets the terminal title through tea.SetWindowTitle on every scan
   (`mihari · N need attention`, or the repo count), and the watcher now maps a
   changed path back to its repository so a live change raises an OSC 9 naming

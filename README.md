@@ -166,6 +166,7 @@ Written on first run to `~/.config/mihari/config.json`:
   "theme": "starlight",
   "icons": "auto",
   "github": false,
+  "motion": false,
   "style": { "border": "auto", "glyphs": "unicode" }
 }
 ```
@@ -176,6 +177,9 @@ Written on first run to `~/.config/mihari/config.json`:
 - `theme` — `starlight`, `catppuccin`, `tokyonight`, `gruvbox`, `nord`, `sakura` or `tinta`.
 - `icons` — `auto` asks fontconfig whether a Nerd Font is installed and falls
   back to plain text, so a stock terminal never shows boxes.
+- `motion` — `true` drifts the header gradient, tints the spinner and eases the
+  scroll over a few frames. Off by default: with it off the panel repaints on
+  events and never on a timer.
 - `github` — adds the last CI run of each repository, read through `gh`.
 - `themes` — an array of your own palettes; each one needs `name`, `accent`,
   `accent2`, `dim`, `text`, `ok`, `warn`, `bad`, `selbg` and `selfg` as
