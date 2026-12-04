@@ -17,6 +17,7 @@ import (
 type File struct {
 	mu      sync.Mutex
 	Entries map[string]gitx.History `json:"entries"`
+	Seen    map[string]string       `json:"seen,omitempty"`
 	At      time.Time               `json:"at"`
 }
 
@@ -30,11 +31,13 @@ func Path() (string, error) {
 }
 
 // New returns an empty cache, ready to use.
-func New() *File { return &File{Entries: map[string]gitx.History{}} }
+func New() *File {
+	return &File{Entries: map[string]gitx.History{}, Seen: map[string]string{}}
+}
 
 // Load reads the cache, returning an empty one when it is missing or broken.
 func Load() *File {
-	c := &File{Entries: map[string]gitx.History{}}
+	c := &File{Entries: map[string]gitx.History{}, Seen: map[string]string{}}
 
 	path, err := Path()
 	if err != nil {
@@ -45,7 +48,10 @@ func Load() *File {
 		return c
 	}
 	if err := json.Unmarshal(data, c); err != nil || c.Entries == nil {
-		return &File{Entries: map[string]gitx.History{}}
+		return &File{Entries: map[string]gitx.History{}, Seen: map[string]string{}}
+	}
+	if c.Seen == nil {
+		c.Seen = map[string]string{}
 	}
 	return c
 }
@@ -68,6 +74,33 @@ func (c *File) Get(repoPath, head string) (gitx.History, bool) {
 		return gitx.History{}, false
 	}
 	return entry, true
+}
+
+// SeenOIDs is a copy of the commit each repository was last looked at, so the
+// panel can mark what moved since the last visit.
+func (c *File) SeenOIDs() map[string]string {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+
+	out := make(map[string]string, len(c.Seen))
+	for path, oid := range c.Seen {
+		out[path] = oid
+	}
+	return out
+}
+
+// MarkSeen remembers the commit a human just looked at.
+func (c *File) MarkSeen(repoPath, oid string) {
+	if c == nil || repoPath == "" || oid == "" {
+		return
+	}
+	c.mu.Lock()
+	defer c.mu.Unlock()
+
+	if c.Seen == nil {
+		c.Seen = map[string]string{}
+	}
+	c.Seen[repoPath] = oid
 }
 
 // Put stores the history of a repository.

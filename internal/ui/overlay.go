@@ -111,6 +111,53 @@ func (m Model) toastBox() []string {
 	return shadowLines([]string{style.Render(label)})
 }
 
+// findBox is the global search: repositories, commit subjects and task lines
+// in one list, each row saying which one it is.
+func (m Model) findBox() []string {
+	hits := m.findHits()
+	hint := "↑↓ move · enter opens · esc closes"
+
+	innerW := min(max(34, m.w-16), 84)
+	lines := []string{stDim.Render(" " + truncatePlain(hint, innerW-1))}
+	if len(hits) == 0 {
+		lines = append(lines, stDim.Render("  type to search repositories, commits and tasks"))
+	}
+
+	sel := clamp(m.findSel, 0, max(0, len(hits)-1))
+	for i, hit := range hits {
+		tag := "repo  "
+		switch hit.kind {
+		case findCommit:
+			tag = "commit"
+		case findTask:
+			tag = "task  "
+		}
+
+		text := truncatePlain(hit.text, max(8, innerW-26))
+		where := ""
+		if hit.where != "" {
+			where = " · " + hit.where
+		}
+
+		if i == sel {
+			plain := " " + tag + " " + text + where
+			lines = append(lines, stSel.Render(fitPlain(plain, innerW)))
+			continue
+		}
+		lines = append(lines, " "+stDim.Render(tag)+" "+stText.Render(text)+stDim.Render(where))
+	}
+
+	title := "find"
+	if m.findQuery != "" {
+		title = "find · " + m.findQuery
+	}
+	if len(hits) > 0 {
+		title += fmt.Sprintf(" · %d", len(hits))
+	}
+	box := frame(title, lines, innerW+2, len(lines)+2, true)
+	return shadowLines(strings.Split(box, "\n"))
+}
+
 // themeBox renders the palette picker: the swatches of every registered
 // palette, with the previewed one marked. The panel behind it already wears
 // the palette being previewed, so this box only names and compares them.

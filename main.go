@@ -142,6 +142,7 @@ func main() {
 	} else {
 		defer func() { _ = history.Save() }()
 	}
+	ui.SetSeen(history.SeenOIDs(), history.MarkSeen)
 	scanOpts := scan.Options{
 		Roots:  cfg.Roots,
 		Ignore: cfg.Ignore,

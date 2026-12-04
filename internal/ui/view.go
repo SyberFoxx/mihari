@@ -201,6 +201,13 @@ func (m Model) View() string {
 		y := max(0, (len(bodyLines)-len(box))/2)
 		bodyLines = composeAt(bodyLines, box, x, y, m.w)
 	}
+	if m.mode == modeSearch {
+		box := m.findBox()
+		boxWidth := visibleWidth(box[0])
+		x := max(0, (m.w-boxWidth)/2)
+		y := max(0, (len(bodyLines)-len(box))/2)
+		bodyLines = composeAt(bodyLines, box, x, y, m.w)
+	}
 	if m.toast != "" {
 		box := m.toastBox()
 		boxWidth := visibleWidth(box[0])
@@ -388,7 +395,11 @@ func (m Model) leftPane(w, h int) string {
 			lines = append(lines, stSel.Render(fitPlain("▸ "+repoRowPlain(st, inner-2), inner)))
 			continue
 		}
-		lines = append(lines, "  "+repoRowColored(st, inner-2))
+		prefix := "  "
+		if m.isNew(st) {
+			prefix = stAccent.Render("● ")
+		}
+		lines = append(lines, prefix+repoRowColored(st, inner-2))
 	}
 
 	if len(lines) == 0 {
@@ -401,6 +412,8 @@ func (m Model) leftPane(w, h int) string {
 		title = fmt.Sprintf("mihari · local %d", len(visible))
 	case scopeGithub:
 		title = fmt.Sprintf("mihari · github %d", len(visible))
+	case scopeFailing:
+		title = fmt.Sprintf("mihari · failing %d", len(visible))
 	}
 	if m.attention {
 		title += fmt.Sprintf(" · !%d", len(visible))
@@ -412,6 +425,8 @@ func (m Model) leftPane(w, h int) string {
 		title = "mihari"
 	case modeThemes:
 		title = "mihari · palette"
+	case modeSearch:
+		title = "mihari · find"
 	default:
 		if m.query != "" {
 			title = "mihari · /" + m.query
@@ -426,6 +441,7 @@ type row struct {
 	branch string
 	sync   string
 	dirty  string
+	ci     string
 	weeks  []int
 	sparkW int
 }
@@ -455,19 +471,39 @@ func newRow(st gitx.State, width int) row {
 		dirty = fmt.Sprintf("%d!", st.Dirty)
 	}
 
-	// 12 name + 1 + 7 branch + 1 + 5 sync + 1 + 3 dirty + 1 = 31
+	mark, _ := ciMark(st)
+
+	// 12 name + 1 + 7 branch + 1 + 5 sync + 1 + 3 dirty + 1 + 1 ci + 1 = 33
 	return row{
 		name:   fitPlain(st.Name, 12),
 		branch: fitPlain(branch, 7),
 		sync:   fitPlain(sync, 5),
 		dirty:  fitPlain(dirty, 3),
+		ci:     fitPlain(mark, 1),
 		weeks:  st.WeekCounts,
-		sparkW: max(4, width-31),
+		sparkW: max(4, width-33),
 	}
 }
 
 func (r row) plain() string {
-	return r.name + " " + r.branch + " " + r.sync + " " + r.dirty + " " + sparkTail(r.weeks, r.sparkW)
+	return r.name + " " + r.branch + " " + r.sync + " " + r.dirty + " " + r.ci + " " +
+		sparkTail(r.weeks, r.sparkW)
+}
+
+// ciMark is one cell of pipeline: a tick, a cross, a dot while running, and a
+// blank when the panel has no CI information for the repository.
+func ciMark(st gitx.State) (string, lipgloss.Style) {
+	switch st.CI {
+	case "success":
+		return "✓", stOk
+	case "failure", "timed_out":
+		return "✗", stBad
+	case "running":
+		return "…", stWarn
+	case "cancelled":
+		return "−", stDim
+	}
+	return " ", stDim
 }
 
 func repoRowPlain(st gitx.State, width int) string {
@@ -492,10 +528,13 @@ func repoRowColored(st gitx.State, width int) string {
 		syncStyle = stWarn
 	}
 
+	_, ciStyle := ciMark(st)
+
 	return nameStyle.Render(r.name) + " " +
 		stDim.Render(r.branch) + " " +
 		syncStyle.Render(r.sync) + " " +
 		dirtyStyle.Render(r.dirty) + " " +
+		ciStyle.Render(r.ci) + " " +
 		sparkStyled(r.weeks, r.sparkW)
 }
 
@@ -901,6 +940,12 @@ func (m Model) emptyListHint() string {
 	switch {
 	case m.scope == scopeGithub && !m.github:
 		return "github view is off · press ctrl+g"
+	case m.scope == scopeFailing && !m.github:
+		return "github view is off · press ctrl+g"
+	case m.scope == scopeFailing && m.loading:
+		return "asking github…"
+	case m.scope == scopeFailing:
+		return "no failing CI runs in the list"
 	case m.scope == scopeGithub && m.loading:
 		return "asking github…"
 	case m.scope == scopeGithub:
@@ -1382,6 +1427,8 @@ func (m Model) footer() string {
 		keys = "↑↓ move · enter runs · esc closes"
 	case modeThemes:
 		keys = "↑↓ preview · enter keeps and saves · esc restores"
+	case modeSearch:
+		keys = "type to search · ↑↓ move · enter opens · esc closes"
 	}
 	line := stDim.Render(" " + keys)
 
@@ -1565,6 +1612,7 @@ var helpLines = []string{
 	"    J K               previous / next file, commit or branch",
 	"",
 	"  panel",
+	"    / filter · ctrl+f find everything · ctrl+k commands",
 	"    r rescan · t palette picker · ? help · q quit",
 	"",
 	"  read-only by design: nothing here stages, commits, pushes or resets.",

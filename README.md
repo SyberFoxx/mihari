@@ -66,6 +66,7 @@ bare sentence.
 | `g` / `G` | top or bottom of the pane |
 | `/` | filter repositories (fuzzy, ranked) |
 | `ctrl+k` | command palette |
+| `ctrl+f` | find everywhere: repository names, recent commit subjects and task lines |
 | `y` | copy the path, the branch, or the GitHub link of the selected commit |
 | `o` | open the repository, or the selected commit on GitHub |
 | `d` | hand this repository to `lazygit` (the only place writes happen) |
@@ -76,10 +77,15 @@ bare sentence.
 | `t` | palette picker: arrows preview live, `enter` keeps and saves, `esc` restores |
 | `r` | rescan everything |
 | `ctrl+g` | turn the host view on or off (saved to the config) |
-| `ctrl+s` | scope the list: all · local only · github only |
+| `ctrl+s` | scope the list: all · local only · github only · failing CI |
 | `?` | the key map |
 | `q` | quit |
 | mouse | wheel scrolls, click selects a repository |
+
+A repository that moved since you last opened it carries a dot, and with the
+host view on, its row carries the last pipeline (`✓`, `✗` or `…`). `ctrl+f`
+searches repositories, recent commits and `odd/tasks` lines at once; enter
+opens the result on the tab that shows it.
 
 The window title carries the count that matters — `mihari · 3 need attention` —
 and with live refresh on, a repository that changes under the watcher raises an

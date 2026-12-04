@@ -100,3 +100,30 @@ func TestLoadSurvivesABrokenFile(t *testing.T) {
 		t.Error("a broken cache must still accept writes")
 	}
 }
+
+func TestSeenWatermarkSurvivesAndNeverLeaksItsMap(t *testing.T) {
+	dir := t.TempDir()
+	t.Setenv("XDG_CACHE_HOME", dir)
+
+	c := New()
+	c.MarkSeen("/repo", "abc")
+	c.MarkSeen("", "ignored")
+	c.MarkSeen("/x", "")
+
+	seen := c.SeenOIDs()
+	if seen["/repo"] != "abc" || len(seen) != 1 {
+		t.Fatalf("seen = %v, want only /repo", seen)
+	}
+	seen["/repo"] = "mutated"
+	if c.SeenOIDs()["/repo"] != "abc" {
+		t.Error("SeenOIDs must hand out a copy")
+	}
+
+	if err := c.Save(); err != nil {
+		t.Fatalf("Save: %v", err)
+	}
+	back := Load()
+	if got := back.SeenOIDs()["/repo"]; got != "abc" {
+		t.Errorf("watermark after a round trip = %q", got)
+	}
+}

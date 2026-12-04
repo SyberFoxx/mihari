@@ -56,6 +56,7 @@ const (
 	modeFilter
 	modePalette
 	modeThemes
+	modeSearch
 )
 
 // Sorting orders the list under the left pane.
@@ -71,9 +72,10 @@ const (
 	scopeAll = iota
 	scopeLocal
 	scopeGithub
+	scopeFailing
 )
 
-var scopeNames = []string{"all", "local only", "github only"}
+var scopeNames = []string{"all", "local only", "github only", "failing ci"}
 
 var sortNames = []string{"name", "activity", "changed", "group"}
 
@@ -160,6 +162,9 @@ type Model struct {
 	focus   int
 	fileSel int
 
+	seen   map[string]string
+	onSeen func(string, string)
+
 	diffOffset int
 	diffGoal   int
 	diffBody   string
@@ -215,6 +220,10 @@ type Model struct {
 	themeSel int
 	themeWas string
 
+	findQuery string
+	findSel   int
+	findTasks map[int][]tasks.Item
+
 	toast     string
 	toastWarn bool
 
@@ -240,6 +249,8 @@ func New(roots, ignore []string, cfgPath string, github bool, onTheme func(strin
 		onGithub:  onGithub,
 		bootStart: time.Now(),
 		motion:    motionOn,
+		seen:      seenState,
+		onSeen:    seenMark,
 	}
 }
 
@@ -263,6 +274,17 @@ var motionOn bool
 
 // SetMotion is installed by main from the config.
 func SetMotion(on bool) { motionOn = on }
+
+var (
+	seenState map[string]string
+	seenMark  func(string, string)
+)
+
+// SetSeen installs the watermark: the commit each repository was last looked
+// at, and the callback that persists a new one.
+func SetSeen(seen map[string]string, mark func(string, string)) {
+	seenState, seenMark = seen, mark
+}
 
 // bootWindow is the shortest the reveal may last, even when the scan is done.
 const bootWindow = 850 * time.Millisecond
@@ -637,6 +659,8 @@ func (m Model) handleKey(key tea.KeyMsg) (tea.Model, tea.Cmd) {
 		return m.handlePaletteKey(key)
 	case modeThemes:
 		return m.handleThemeKey(key)
+	case modeSearch:
+		return m.handleFindKey(key)
 	}
 
 	if m.booting() {
@@ -679,6 +703,9 @@ func (m Model) handleKey(key tea.KeyMsg) (tea.Model, tea.Cmd) {
 		m.mode = modeFilter
 		m.query = ""
 		return m, nil
+
+	case "ctrl+f":
+		return m.openFind()
 
 	case "ctrl+k":
 		m.mode = modePalette
@@ -937,6 +964,144 @@ func (m Model) openThemes() (tea.Model, tea.Cmd) {
 	return m, nil
 }
 
+// findKind is what a global search matched.
+type findKind int
+
+const (
+	findRepo findKind = iota
+	findCommit
+	findTask
+)
+
+// findHit is one line of the global search.
+type findHit struct {
+	kind   findKind
+	idx    int
+	text   string
+	where  string
+	commit int
+}
+
+// openFind loads every repository's declared tasks once and opens the search.
+func (m Model) openFind() (tea.Model, tea.Cmd) {
+	m.mode = modeSearch
+	m.findQuery = ""
+	m.findSel = 0
+	m.findTasks = make(map[int][]tasks.Item, len(m.states))
+	for i, st := range m.states {
+		if st.Remote {
+			continue
+		}
+		m.findTasks[i] = tasks.Read(st.Path).Items
+	}
+	return m, nil
+}
+
+// findHits crosses the three things a human remembers: the repository, the
+// commit subject and the task line.
+func (m Model) findHits() []findHit {
+	query := strings.TrimSpace(m.findQuery)
+	if query == "" {
+		return nil
+	}
+
+	var hits []findHit
+	for i, st := range m.states {
+		if fuzzyMatch(query, st.Name) > 0 || fuzzyMatch(query, st.Path) > 0 {
+			hits = append(hits, findHit{kind: findRepo, idx: i, text: st.Name})
+		}
+		for j, commit := range st.Recent {
+			if fuzzyMatch(query, commit.Subject) > 0 {
+				hits = append(hits, findHit{
+					kind: findCommit, idx: i, commit: j,
+					text: commit.Subject, where: st.Name,
+				})
+			}
+		}
+		for _, item := range m.findTasks[i] {
+			if fuzzyMatch(query, item.Text) > 0 {
+				hits = append(hits, findHit{
+					kind: findTask, idx: i, text: item.Text, where: st.Name,
+				})
+			}
+		}
+	}
+
+	const cap = 40
+	if len(hits) > cap {
+		hits = hits[:cap]
+	}
+	return hits
+}
+
+// handleFindKey types into the search and enters the chosen result.
+func (m Model) handleFindKey(key tea.KeyMsg) (tea.Model, tea.Cmd) {
+	hits := m.findHits()
+
+	switch key.String() {
+	case "esc":
+		m.mode = modeNormal
+		m.findQuery = ""
+		return m, nil
+	case "ctrl+c":
+		return m, tea.Quit
+	case "enter":
+		if len(hits) == 0 {
+			m.mode = modeNormal
+			return m, nil
+		}
+		return m.jumpTo(hits[clamp(m.findSel, 0, len(hits)-1)])
+	case "up":
+		m.findSel = max(0, m.findSel-1)
+		return m, nil
+	case "down":
+		m.findSel = min(max(0, len(hits)-1), m.findSel+1)
+		return m, nil
+	case "ctrl+u":
+		m.findQuery = ""
+		m.findSel = 0
+		return m, nil
+	case "backspace":
+		if m.findQuery != "" {
+			runes := []rune(m.findQuery)
+			m.findQuery = string(runes[:len(runes)-1])
+			m.findSel = 0
+		}
+		return m, nil
+	}
+
+	if key.Type == tea.KeyRunes || key.Type == tea.KeySpace {
+		if key.Type == tea.KeySpace {
+			m.findQuery += " "
+		} else {
+			m.findQuery += string(key.Runes)
+		}
+		m.findSel = 0
+	}
+	return m, nil
+}
+
+// jumpTo opens the repository behind a hit, on the tab that shows it.
+func (m Model) jumpTo(hit findHit) (tea.Model, tea.Cmd) {
+	m.mode = modeNormal
+	m.findQuery = ""
+	m.focus = focusList
+
+	model, _ := m.selectRepo(hit.idx)
+	out := model.(Model)
+
+	switch hit.kind {
+	case findCommit:
+		next, cmd := out.setTab(tabHistory)
+		out = next.(Model)
+		out.commitSel = hit.commit
+		return out, tea.Batch(cmd, out.loadCommit(out.sel))
+	case findTask:
+		return out.setTab(tabTasks)
+	}
+	return out, nil
+}
+
 // handleThemeKey previews with the arrows and only writes on enter.
 func (m Model) handleThemeKey(key tea.KeyMsg) (tea.Model, tea.Cmd) {
 	names := theme.Names()
@@ -1067,6 +1232,7 @@ func (m Model) selectRepo(idx int) (tea.Model, tea.Cmd) {
 		return m, nil
 	}
 	m.sel = idx
+	m.markSeen(idx)
 	m.fileSel = 0
 	m.diffOffset, m.diffGoal = 0, 0
 	m.diffBody = ""
@@ -1205,6 +1371,38 @@ func (m Model) loadGraph(idx int) tea.Cmd {
 	repoPath := st.Path
 	return func() tea.Msg {
 		return graphMsg{idx: idx, path: repoPath, body: gitx.Graph(repoPath, 200)}
+	}
+}
+
+// isNew reports whether a repository moved since the last time it was opened.
+// A repository that was never opened has no watermark: there is no visit for
+// it to be newer than, so it is not "new".
+func (m Model) isNew(st gitx.State) bool {
+	if st.Remote || st.OID == "" {
+		return false
+	}
+	seen, ok := m.seen[st.Path]
+	return ok && seen != st.OID
+}
+
+// markSeen records that a human is now looking at this repository.
+func (m *Model) markSeen(idx int) {
+	if idx < 0 || idx >= len(m.states) {
+		return
+	}
+	st := m.states[idx]
+	if st.OID == "" {
+		return
+	}
+	if m.seen == nil {
+		m.seen = map[string]string{}
+	}
+	if m.seen[st.Path] == st.OID {
+		return
+	}
+	m.seen[st.Path] = st.OID
+	if m.onSeen != nil {
+		m.onSeen(st.Path, st.OID)
 	}
 }
 
@@ -1457,6 +1655,7 @@ func (m Model) openRepo() (tea.Model, tea.Cmd) {
 // paletteActions is every command the palette offers.
 var paletteActions = []string{
 	"Rescan repositories",
+	"Find everywhere",
 	"Choose a colour palette",
 	"Go to Summary",
 	"Go to Changes",
@@ -1500,6 +1699,8 @@ func (m Model) runAction(action string) (tea.Model, tea.Cmd) {
 	case "Rescan repositories":
 		m.loading = true
 		return m, tea.Batch(m.fetch(), m.spinner.Tick)
+	case "Find everywhere":
+		return m.openFind()
 	case "Choose a colour palette":
 		return m.openThemes()
 	case "Go to Summary":
@@ -1573,6 +1774,10 @@ func (m Model) matches(idx int) bool {
 		if !st.Remote {
 			return false
 		}
+	case scopeFailing:
+		if !failingCI(st.CI) {
+			return false
+		}
 	}
 
 	if m.attention && !needsAttention(st, m.fetchedAt) {
@@ -1582,6 +1787,15 @@ func (m Model) matches(idx int) bool {
 		return true
 	}
 	return fuzzyMatch(m.query, st.Name) > 0 || fuzzyMatch(m.query, st.Path) > 0
+}
+
+// failingCI is the set of conclusions a human calls broken.
+func failingCI(ci string) bool {
+	switch ci {
+	case "failure", "timed_out", "cancelled", "action_required":
+		return true
+	}
+	return false
 }
 
 // needsAttention is the only triage rule: a repository shows up when a human
